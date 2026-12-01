@@ -10,7 +10,7 @@ COPY src ./src
 RUN --mount=type=cache,target=/root/.cache/uv \
     uv sync --locked --no-dev --no-editable
 
-FROM python:3.12-slim-bookworm
+FROM python:3.15-slim-bookworm
 RUN useradd --create-home --uid 1000 shelf \
  && mkdir -p /library /data && chown shelf:shelf /library /data
 COPY --from=build --chown=shelf:shelf /app/.venv /app/.venv
