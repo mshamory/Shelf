@@ -84,6 +84,16 @@ These show a demo library of invented novels.
   under **Aa**). Tapping the middle shows or hides the top bar, which also hides as you scroll
   down. The next chapter is loaded ahead, so moving on is instant. See
   [Installing Shelf as an app](#installing-shelf-as-an-app).
+- **Reading aloud**: the speaker button in the reader (or the <kbd>L</kbd> key) reads the
+  chapter aloud with your browser's own voices, from the first paragraph on screen. It
+  marks the paragraph being read and scrolls along, unless you scroll away to look at
+  something else. At the end it opens the next chapter and reads on. Choose a voice and
+  the speed under **Aa**; voices marked *online* send the text to a speech service (Google's in Chrome, Microsoft's
+  in Edge), the others work offline. While it reads, the screen stays on (over https).
+  Which voices there are depends on the browser and system: on Linux, Chromium browsers and
+  Firefox need speech-dispatcher with a voice such as espeak-ng or Piper. A browser that
+  won't start speaking on a new page by itself makes the speaker button pulse: tap it to
+  go on.
 - **Chapter editor**: **Edit text** under a chapter opens its text for fixing typos or
   removing what trim rules can't (select and delete, *Delete paragraph*, bold/italic, or
   the HTML itself). The text before each save stays in the chapter's history, where

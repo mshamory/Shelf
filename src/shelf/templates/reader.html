@@ -19,6 +19,10 @@
       {% if c.season_label and loop.last %}</optgroup>{% endif %}
       {% endfor %}
     </select>
+    <button type="button" id="listen" class="outline secondary small" aria-pressed="false" title="Read aloud" aria-label="Read aloud" hidden>
+      <svg class="listen-play" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9H4z" fill="currentColor"/><path d="M16 8.5a5 5 0 0 1 0 7M18.5 6a8.5 8.5 0 0 1 0 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+      <svg class="listen-stop" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><rect x="6" y="5" width="4" height="14" rx="1" fill="currentColor"/><rect x="14" y="5" width="4" height="14" rx="1" fill="currentColor"/></svg>
+    </button>
     <button type="button" id="settings-toggle" class="outline secondary small" aria-expanded="false" aria-controls="settings" title="Reading settings">Aa</button>
   </nav>
   <form id="settings" class="reader-settings" hidden>
@@ -37,10 +41,15 @@
     <label>Tap the edges
       <select name="tap"><option value="page">Turn the page</option><option value="chapter">Change chapter</option><option value="off">Do nothing</option></select>
     </label>
+    <label data-speech hidden>Voice
+      <select name="voice"><option value="">Browser default</option></select>
+    </label>
+    <label data-speech hidden>Reading speed <input type="range" name="rate" min="0.5" max="2.5" step="0.1"></label>
     <label>Glossary
       <select name="gloss"><option value="all">Every mention</option><option value="first">First in each chapter</option><option value="off">Not marked</option></select>
     </label>
   </form>
+  <p id="listen-note" class="listen-note" role="status" hidden></p>
   <div class="reader-progress" aria-hidden="true"><div id="progress-bar"></div></div>
 </header>
 {% endblock %}

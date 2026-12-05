@@ -95,6 +95,15 @@ body { background: var(--pico-background-color); }
 .reader-settings { display: grid; grid-template-columns: repeat(auto-fit, minmax(11.5rem, 1fr)); gap: .5rem 1rem; padding: .75rem 1rem; max-width: 70rem; margin: 0 auto; font-size: .85rem; }
 .reader-settings label { margin: 0; }
 .reader-settings select, .reader-settings input { margin: .2rem 0 0; }
+#listen { display: inline-flex; padding: .3rem .45rem; line-height: 1; }
+#listen[hidden] { display: none; }
+#listen .listen-stop, #listen[aria-pressed="true"] .listen-play { display: none; }
+#listen[aria-pressed="true"] .listen-stop { display: inline; }
+#listen.listen-waiting { animation: listen-pulse 1.2s ease-in-out infinite; }
+@keyframes listen-pulse { 50% { box-shadow: 0 0 0 .35rem color-mix(in srgb, var(--pico-primary) 35%, transparent); } }
+.listen-note { max-width: 70rem; margin: 0 auto; padding: 0 1rem .5rem; font-size: .85rem; color: var(--pico-muted-color); }
+.speaking { background: color-mix(in srgb, var(--pico-primary) 12%, transparent); border-radius: .2rem;
+  box-shadow: 0 0 0 .3rem color-mix(in srgb, var(--pico-primary) 12%, transparent); }
 .reader-progress { position: absolute; left: 0; right: 0; bottom: -1px; height: 3px; } /* over the border */
 #progress-bar { height: 100%; width: 0; background: var(--pico-primary); transition: width .15s; }
 .reader-main { max-width: var(--reader-width); margin: 0 auto; padding: 2rem 1.25rem 4rem; }

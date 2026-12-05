@@ -1,6 +1,6 @@
 (() => {
   const KEY = "shelf.reader";
-  const DEFAULTS = { theme: "auto", font: "serif", size: 19, leading: 1.7, width: 40, align: "left", gloss: "all", tap: "page" };
+  const DEFAULTS = { theme: "auto", font: "serif", size: 19, leading: 1.7, width: 40, align: "left", gloss: "all", tap: "page", voice: "", rate: 1 };
   const root = document.documentElement;
   const form = document.getElementById("settings");
   const article = document.getElementById("chapter");
@@ -184,6 +184,7 @@
     pop.style.top = (below ? r.bottom + 6 : r.top - pop.offsetHeight - 6) + scrollY + "px";
     shownFor = el;
   }
+
   function hideGloss() { pop.hidden = true; shownFor = null; pinned = false; }
   const later = () => { if (!pinned) hideTimer = setTimeout(hideGloss, 200); };
 
@@ -260,5 +261,195 @@
     const next = article.dataset.next;
     if (!next || HTMLScriptElement.supports?.("speculationrules")) return;
     navigator.serviceWorker?.controller?.postMessage({ keep: next });
+  }
+
+  // ---- reading aloud -------------------------------------------------------------
+  // With the browser's own voices (the Web Speech API): nothing leaves the device unless the
+  // voice chosen is an online one. Reads from the first paragraph on screen, marks the one
+  // being read and keeps it in view, then goes on to the next chapter.
+  const speech = window.speechSynthesis;
+  const listen = document.getElementById("listen");
+  const note = document.getElementById("listen-note");
+  const say = (text) => { note.textContent = text; note.hidden = !text; };
+  if (speech && window.SpeechSynthesisUtterance) {
+    listen.hidden = false;
+    form.querySelectorAll("[data-speech]").forEach((el) => { el.hidden = false; });
+    const CONTINUE = "shelf.listen"; // sessionStorage: the chapter to go on reading aloud
+    const BLOCKS = "p, div, li, h1, h2, h3, h4, h5, h6, blockquote, pre, td, th, dt, dd, figcaption, section, article";
+    const voiceSelect = form.elements.voice;
+    const voices = () => speech.getVoices();
+    const docLang = (document.documentElement.lang || "en").toLowerCase().split("-")[0];
+
+    function fillVoices() {
+      const list = [...voices()].sort((a, b) =>
+        (b.lang.toLowerCase().startsWith(docLang) - a.lang.toLowerCase().startsWith(docLang)) ||
+        a.lang.localeCompare(b.lang) || a.name.localeCompare(b.name));
+      voiceSelect.length = 1;
+      for (const v of list) voiceSelect.add(new Option(`${v.name} (${v.lang})${v.localService ? "" : " · online"}`, v.voiceURI));
+      voiceSelect.value = list.some((v) => v.voiceURI === settings.voice) ? settings.voice : "";
+    }
+    fillVoices();
+    speech.addEventListener?.("voiceschanged", fillVoices);
+
+    // What to read: the chapter's title, then each run of text in the body, grouped by the
+    // block it's in (so a paragraph is marked as a whole), cut into sentences.
+    function blocks() {
+      const out = [];
+      const title = article.querySelector("h1");
+      if (title?.textContent.trim()) out.push({ el: title, text: title.textContent });
+      const walker = document.createTreeWalker(chapterBody, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT);
+      let cur = null;
+      for (let n; (n = walker.nextNode());) {
+        if (n.nodeType === Node.ELEMENT_NODE) {
+          if (n.tagName === "BR" && cur) cur.text += "\n";
+          continue;
+        }
+        const parent = n.parentElement;
+        if (parent.closest("script, style, rt, rp, [hidden]")) continue;
+        let el = parent.closest(BLOCKS);
+        if (!el || !chapterBody.contains(el)) el = chapterBody;
+        if (!cur || cur.el !== el) out.push(cur = { el, text: "" });
+        cur.text += n.data;
+      }
+      return out.filter((b) => b.text.trim());
+    }
+    // Raw Chinese, Japanese or Korean chapters: ask for a voice that speaks the language.
+    function guessLang(text) {
+      const count = (re) => (text.match(re) || []).length;
+      const letters = count(/\p{L}/gu) || 1;
+      if (count(/\p{Script=Hangul}/gu) / letters > 0.3) return "ko";
+      if (count(/[\p{Script=Hiragana}\p{Script=Katakana}]/gu) / letters > 0.1) return "ja";
+      if (count(/\p{Script=Han}/gu) / letters > 0.3) return "zh";
+      return "";
+    }
+    const segmenter = window.Intl?.Segmenter ? new Intl.Segmenter(undefined, { granularity: "sentence" }) : null;
+    // Short pieces: some voices stop after about 15 seconds of one utterance.
+    function sentences(text) {
+      text = text.replace(/\s+/g, " ").trim();
+      const parts = segmenter ? [...segmenter.segment(text)].map((s) => s.segment)
+        : text.split(/(?<=[.!?。！？…]["'”’」』)]*\s*)/);
+      const out = [];
+      for (const part of parts) {
+        if (out.length && out[out.length - 1].length + part.length < 160) out[out.length - 1] += part;
+        else out.push(part);
+      }
+      return out.map((s) => s.trim()).filter(Boolean);
+    }
+
+    let list = [], at = 0, part = 0, parts = [], playing = false, utter = null, lang = "", lock = null;
+    const visible = (el) => {
+      const r = el.getBoundingClientRect();
+      return r.bottom > readerBar.getBoundingClientRect().bottom && r.top < innerHeight;
+    };
+    const mark = (el) => {
+      chapterBody.parentElement.querySelectorAll(".speaking").forEach((m) => m.classList.remove("speaking"));
+      if (el && el !== chapterBody) el.classList.add("speaking");
+    };
+    function setPlaying(on) {
+      playing = on;
+      listen.setAttribute("aria-pressed", String(on));
+      listen.title = on ? "Stop reading aloud" : "Read aloud";
+      listen.setAttribute("aria-label", listen.title);
+      if (on) { listen.classList.remove("listen-waiting"); say(""); }
+      if (on && navigator.wakeLock && !lock) {
+        navigator.wakeLock.request("screen").then((l) => { lock = l; l.addEventListener("release", () => { lock = null; }); }, () => {});
+      }
+      if (!on) { lock?.release().catch(() => {}); mark(null); }
+    }
+
+    function start(fromTop) {
+      list = blocks();
+      if (!list.length) return;
+      lang = guessLang(list.slice(0, 20).map((b) => b.text).join(""));
+      if (fromTop) { at = 0; part = 0; }
+      else if (!(list[at] && visible(list[at].el))) { // (else go on from where you stopped)
+        // From the first paragraph that starts on screen (the title, at the top of the page),
+        // or the one filling it.
+        const top = readerBar.getBoundingClientRect().bottom - 4;
+        const starts = list.findIndex((b) => { const r = b.el.getBoundingClientRect(); return r.top >= top && r.top < innerHeight; });
+        at = scrollY < 2 ? 0 : Math.max(0, starts >= 0 ? starts : list.findIndex((b) => visible(b.el)));
+        part = 0;
+      }
+      parts = sentences(list[at].text);
+      setPlaying(true);
+      utter = null; // (some browsers end the sentence being cancelled at once: ignore that)
+      speech.cancel();
+      speakBlock(true);
+    }
+    function stop() {
+      setPlaying(false);
+      utter = null;
+      speech.cancel();
+    }
+
+    function speakBlock(first) {
+      const block = list[at];
+      const wasVisible = first || visible(list[Math.max(0, at - 1)].el);
+      mark(block.el);
+      // Follow along, unless you've scrolled away to look at something else.
+      const r = block.el.getBoundingClientRect();
+      if (wasVisible && (r.top < readerBar.getBoundingClientRect().bottom || r.bottom > innerHeight)) {
+        scrollTo({ top: scrollY + r.top - innerHeight * 0.25, behavior: smooth() });
+      }
+      speakPart();
+    }
+    function speakPart() {
+      const u = new SpeechSynthesisUtterance(parts[part]);
+      const voice = voices().find((v) => v.voiceURI === settings.voice);
+      if (voice) { u.voice = voice; u.lang = voice.lang; } else if (lang) u.lang = lang;
+      u.rate = settings.rate;
+      u.onend = () => { if (utter === u) next(); };
+      u.onerror = (e) => {
+        if (utter !== u || e.error === "interrupted" || e.error === "canceled") return;
+        stop();
+        // Browsers that only speak after a tap or a click on the page.
+        if (e.error === "not-allowed") {
+          listen.classList.add("listen-waiting");
+          say("Tap the speaker button to go on listening.");
+        } else {
+          say("Your browser couldn't read this aloud" +
+            (voices().length ? ` (${e.error}). Try another voice in the Aa settings.` : ": it has no voices installed."));
+        }
+      };
+      utter = u; // (held on to: some browsers drop an utterance's events once it's collected)
+      speech.speak(u);
+    }
+    function next() {
+      if (++part < parts.length) return speakPart();
+      part = 0;
+      if (++at < list.length) { parts = sentences(list[at].text); return speakBlock(false); }
+      stop();
+      const link = document.querySelector('a[rel="next"]');
+      if (link) {
+        try { sessionStorage.setItem(CONTINUE, new URL(link.href).pathname); } catch {}
+        location.href = link.href;
+      }
+    }
+
+    listen.addEventListener("click", () => {
+      if (playing) return stop();
+      const waiting = listen.classList.contains("listen-waiting");
+      listen.classList.remove("listen-waiting");
+      start(waiting && scrollY < 2);
+    });
+    form.addEventListener("input", (e) => {
+      // A new voice or speed: say the current sentence again with it.
+      if (playing && (e.target.name === "voice" || e.target.name === "rate")) { utter = null; speech.cancel(); speakPart(); }
+    });
+    document.addEventListener("keydown", (e) => {
+      if (e.target.closest("input, select, textarea, button") || e.altKey || e.ctrlKey || e.metaKey) return;
+      if (e.key === "l") { e.preventDefault(); listen.click(); }
+    });
+    document.addEventListener("visibilitychange", () => {
+      if (playing && !lock && document.visibilityState === "visible") setPlaying(true);
+    });
+    addEventListener("pagehide", () => speech.cancel());
+
+    // Coming from the end of the chapter before, read on (once this page is shown).
+    shown().then(() => {
+      let go = false;
+      try { go = sessionStorage.getItem(CONTINUE) === location.pathname; sessionStorage.removeItem(CONTINUE); } catch {}
+      if (go) start(true);
+    });
   }
 })();

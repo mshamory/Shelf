@@ -56,3 +56,20 @@ def test_reader_loads_next_chapter_ahead(client):  # noqa: F811
     # Loading a chapter ahead doesn't move your place: only the reader's script does that.
     client.get(f"/chapter/{ids[2]}")
     assert novel_state(1)[0].last_chapter_id is None
+
+
+def test_reader_reads_aloud(client):  # noqa: F811
+    """The read-aloud button and its settings are there, hidden until the script finds the
+    browser can speak."""
+    from shelf.config import settings
+    from shelf.library import scan_library
+
+    build_wacz(settings.library_dir / "night-train.wacz")
+    scan_library()
+    _, ids = novel_state(1)
+    page = client.get(f"/chapter/{ids[0]}").text
+    assert re.search(r'<button type="button" id="listen"[^>]*aria-pressed="false"[^>]*hidden>', page)
+    assert '<label data-speech hidden>Voice' in page and 'name="rate"' in page
+    assert 'id="listen-note"' in page
+    script = client.get("/static/reader.js").text
+    assert "speechSynthesis" in script and 'voice: "", rate: 1' in script
