@@ -7,7 +7,7 @@ on:
     branches: [master]
     tags: ["v*.*.*"]
   pull_request:
-    paths: [Dockerfile, .dockerignore, pyproject.toml, uv.lock, .github/workflows/docker.yml]
+    paths: [Dockerfile, .dockerignore, pyproject.toml, uv.lock, hatch_build.py, .github/workflows/docker.yml]
   workflow_dispatch:
 
 permissions:
@@ -57,5 +57,9 @@ jobs:
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
           annotations: ${{ steps.meta.outputs.annotations }}
+          # Shown in the app: "0.2.0" for a release tag, "0.2.0+g<commit>" for anything else.
+          build-args: |
+            SHELF_BUILD_COMMIT=${{ github.event.pull_request.head.sha || github.sha }}
+            SHELF_BUILD_TAG=${{ github.ref_type == 'tag' && github.ref_name || '' }}
           cache-from: type=gha
           cache-to: type=gha,mode=max

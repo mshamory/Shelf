@@ -5,8 +5,12 @@ WORKDIR /app
 COPY pyproject.toml uv.lock ./
 RUN --mount=type=cache,target=/root/.cache/uv \
     uv sync --locked --no-install-project --no-dev
-COPY README.md ./
+COPY README.md hatch_build.py ./
 COPY src ./src
+# The commit this is built from, shown in the app (see src/shelf/version.py); without it,
+# the version reads "0.2.0+local". The GitHub workflow sets both; by hand:
+#   docker build --build-arg SHELF_BUILD_COMMIT=$(git rev-parse HEAD) .
+ARG SHELF_BUILD_COMMIT="" SHELF_BUILD_TAG=""
 RUN --mount=type=cache,target=/root/.cache/uv \
     uv sync --locked --no-dev --no-editable
 

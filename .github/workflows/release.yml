@@ -30,6 +30,9 @@ jobs:
             exit 1
           fi
       - run: uv build
+        env:  # recorded in the package, so it shows as the release (see hatch_build.py)
+          SHELF_BUILD_COMMIT: ${{ github.sha }}
+          SHELF_BUILD_TAG: ${{ github.ref_name }}
       - name: Package the browser extension
         run: cd src/shelf/extension && zip -qr "$GITHUB_WORKSPACE/dist/shelf-capture-${GITHUB_REF_NAME}.zip" . -x '*/__pycache__/*'
       - name: Create the release

@@ -32,6 +32,18 @@ build-backend = "hatchling.build"
 [tool.hatch.build.targets.wheel]
 packages = ["src/shelf"]
 
+# Records the commit a build comes from (see hatch_build.py).
+[tool.hatch.build.hooks.custom]
+
+[tool.uv]
+# Rebuild Shelf, not reuse a cached build, when the commit it's built from changes.
+cache-keys = [
+    { file = "pyproject.toml" },
+    { git = { commit = true, tags = true } },
+    { env = "SHELF_BUILD_COMMIT" },
+    { env = "SHELF_BUILD_TAG" },
+]
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 

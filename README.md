@@ -284,6 +284,16 @@ The tag publishes the image as `0.3.0`, `0.3` and `latest` (and `0` from 1.0 on)
 a GitHub release with generated notes, the wheel, the source archive and the browser
 extension. A tag with a suffix, like `v0.3.0-rc1`, is marked as a pre-release.
 
+Only a release shows its plain number (in the footer, `/healthz` and the browser
+extension). Anything else shows the commit it was built from, like `0.2.0+g359f7ea`, with
+`.dirty` if it had uncommitted changes. That includes the `edge` image, other builds, and
+Shelf run from a checkout. A Docker image you build yourself needs to be told the commit,
+or it shows `0.2.0+local`:
+
+```sh
+docker build --build-arg SHELF_BUILD_COMMIT=$(git rev-parse HEAD) -t shelf .
+```
+
 ## How a WACZ becomes a novel
 
 Each WACZ file is one novel. The title comes from the NovelUpdates metadata if there is any,

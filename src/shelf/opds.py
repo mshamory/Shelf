@@ -16,8 +16,8 @@ from urllib.parse import urlencode
 import lxml.html
 from lxml import etree
 
-from . import __version__
 from .db import Novel
+from .version import build_info
 
 ATOM = "http://www.w3.org/2005/Atom"
 DC = "http://purl.org/dc/terms/"
@@ -62,7 +62,7 @@ def _feed(url: UrlFor, path: str, title: str, kind: str, updated: datetime | Non
     _el(feed, "updated", _stamp(updated))
     author = _el(feed, "author")
     _el(author, "name", "Shelf")
-    _el(feed, "generator", "Shelf", version=__version__)
+    _el(feed, "generator", "Shelf", version=build_info()["version"])
     _link(feed, url, "self", path, kind)
     _link(feed, url, "start", "/opds", NAVIGATION, "Shelf")
     _link(feed, url, "search", "/opds/search.xml", OPENSEARCH, "Search Shelf")

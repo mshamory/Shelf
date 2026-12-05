@@ -80,6 +80,7 @@ from .reading import (
 )
 from .saved import MAX_PAGE_BYTES, add_saved_pages, is_saved_page
 from .trim import MODES, InvalidRule, apply_rules, compile_rule, compile_rules
+from .version import build_info
 from .volumes import UPLOADS_DIR, volume_number
 
 log = logging.getLogger("shelf")
@@ -96,7 +97,7 @@ async def lifespan(app: FastAPI):
     yield
 
 
-app = FastAPI(title="Shelf", version=__version__, lifespan=lifespan)
+app = FastAPI(title="Shelf", version=build_info()["version"], lifespan=lifespan)
 # Sign-in, when a password or login proxy is set up. Inside CORS, so a 401 still tells the
 # extension what went wrong.
 app.add_middleware(auth.AuthMiddleware)
@@ -105,7 +106,8 @@ app.add_middleware(CORSMiddleware, allow_origin_regex=r"^(moz|chrome|safari-web)
                    allow_methods=["GET", "POST"], allow_headers=["Content-Type", "Authorization"])
 app.mount("/static", StaticFiles(directory=HERE / "static"), name="static")
 templates = Jinja2Templates(directory=HERE / "templates")
-templates.env.globals.update(version=__version__, settings=settings, has_archive=has_archive)
+templates.env.globals.update(version=build_info()["version"], commit=build_info()["commit"],
+                             settings=settings, has_archive=has_archive)
 
 
 def asset(path: str) -> str:
@@ -1138,7 +1140,9 @@ def service_worker():
 
 @app.get("/healthz")
 def healthz():
-    return JSONResponse({"ok": True, "version": __version__})
+    # "version" is what to show ("0.2.0", or "0.2.0+g359f7ea" for a build that isn't a
+    # release); "release" is the version number alone; "commit" the full hash, if known.
+    return JSONResponse({"ok": True, **build_info()})
 
 
 @app.get("/epub-image")
