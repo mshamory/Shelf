@@ -97,7 +97,18 @@
   }, { passive: true });
   toggle.addEventListener("click", () => hideBar(false));
 
-  // ---- trim selected text, or add it to the glossary --------------------------
+  // What language a raw Chinese, Japanese or Korean text is in ("" for anything else).
+  function guessLang(text) {
+    const count = (re) => (text.match(re) || []).length;
+    const letters = count(/\p{L}/gu) || 1;
+    if (count(/\p{Script=Hangul}/gu) / letters > 0.3) return "ko";
+    if (count(/[\p{Script=Hiragana}\p{Script=Katakana}]/gu) / letters > 0.1) return "ja";
+    if (count(/\p{Script=Han}/gu) / letters > 0.3) return "zh";
+    return "";
+  }
+  const chapterLang = () => guessLang(chapterBody.textContent.slice(0, 3000));
+
+  // ---- trim selected text, add it to the glossary, or look it up -----------------
   const fab = document.getElementById("selection-actions");
   const dialog = document.getElementById("trim-dialog");
   const glossDialog = document.getElementById("gloss-dialog");
@@ -114,7 +125,9 @@
     if (!text) { fab.hidden = true; return; }
     const rect = getSelection().getRangeAt(0).getBoundingClientRect();
     fab.style.top = (scrollY + rect.bottom + 8) + "px";
-    fab.style.left = Math.max(scrollX + 8, Math.min(scrollX + rect.left, scrollX + innerWidth - 220)) + "px";
+    fab.style.left = Math.max(scrollX + 8, Math.min(scrollX + rect.left, scrollX + innerWidth - 300)) + "px";
+    // A word or a few, not a passage.
+    if (defineButton) defineButton.hidden = text.length > 60 || text.split(" ").length > 4;
     fab.hidden = false;
   });
   fab.addEventListener("mousedown", (e) => e.preventDefault()); // keep the selection
@@ -128,6 +141,13 @@
     fab.hidden = true;
     glossDialog.showModal();
     glossDialog.querySelector('[name="description"]').focus();
+  });
+  const defineButton = document.getElementById("define-selection");
+  defineButton?.addEventListener("click", () => {
+    const text = selectedText();
+    const rect = getSelection().getRangeAt(0).getBoundingClientRect();
+    fab.hidden = true;
+    if (text) showDefinition(text, rect);
   });
   document.getElementById("trim-cancel").addEventListener("click", () => dialog.close());
   document.getElementById("gloss-cancel").addEventListener("click", () => glossDialog.close());
@@ -175,16 +195,75 @@
     edit.textContent = "Edit";
     edit.className = "gloss-edit";
     pop.append(desc, edit);
+    placePop(el.getBoundingClientRect());
+    shownFor = el;
+  }
+  // Below the word if there's room, else above it.
+  function placePop(r) {
     pop.hidden = false;
-    const r = el.getBoundingClientRect();
     const width = Math.min(360, innerWidth - 16);
     pop.style.width = width + "px";
     pop.style.left = Math.max(8, Math.min(r.left, innerWidth - width - 8)) + scrollX + "px";
-    const below = r.bottom + pop.offsetHeight + 8 < innerHeight;
+    const below = r.bottom + pop.offsetHeight + 8 < innerHeight || r.top < pop.offsetHeight + 8;
     pop.style.top = (below ? r.bottom + 6 : r.top - pop.offsetHeight - 6) + scrollY + "px";
-    shownFor = el;
   }
 
+  // Definitions from Wiktionary (asked through Shelf: see dictionary.py), in the same pop-up.
+  let lookup = 0;
+  async function showDefinition(word, rect) {
+    const mine = ++lookup;
+    clearTimeout(hideTimer);
+    const el = (tag, text, cls) => {
+      const e = document.createElement(tag);
+      if (text) e.textContent = text;
+      if (cls) e.className = cls;
+      return e;
+    };
+    pop.replaceChildren(el("strong", word), el("p", "Looking it up…", "muted"));
+    placePop(rect);
+    shownFor = null; pinned = true;
+    let data, problem;
+    try {
+      const r = await fetch("/api/define?" + new URLSearchParams({ word, lang: guessLang(word) ? chapterLang() || guessLang(word) : "" }));
+      if (r.ok) data = await r.json();
+      else problem = (await r.json().catch(() => ({}))).detail || "Couldn't look this up.";
+    } catch {
+      problem = "Couldn't look this up: you're offline, or Shelf can't be reached.";
+    }
+    if (mine !== lookup || pop.hidden) return; // closed, or another word looked up since
+    if (!data) {
+      pop.replaceChildren(el("strong", word), el("p", problem, "muted"));
+      placePop(rect);
+      return;
+    }
+    const nodes = [el("strong", data.word)];
+    for (const entry of data.entries.slice(0, 8)) {
+      const head = [entry.word !== data.word ? entry.word : "", entry.part, entry.language]
+        .filter(Boolean).join(" · ");
+      const list = el("ol", "", "define-senses");
+      for (const sense of entry.senses) {
+        const li = el("li", sense.text);
+        if (sense.example) li.append(el("span", sense.example, "define-example"));
+        list.append(li);
+      }
+      nodes.push(el("small", head, "define-part"), list);
+    }
+    const foot = el("p", "", "define-foot");
+    const more = el("a", "Wiktionary ↗");
+    more.href = data.url; more.target = "_blank"; more.rel = "noopener noreferrer";
+    const add = el("button", "Add to glossary", "link-button");
+    add.type = "button";
+    add.addEventListener("click", () => {
+      hideGloss();
+      glossDialog.querySelector('[name="term"]').value = word.slice(0, 200);
+      glossDialog.querySelector('[name="description"]').value = data.entries[0]?.senses[0]?.text || "";
+      glossDialog.showModal();
+    });
+    foot.append(more, " · ", add);
+    nodes.push(foot);
+    pop.replaceChildren(...nodes);
+    placePop(rect);
+  }
   function hideGloss() { pop.hidden = true; shownFor = null; pinned = false; }
   const later = () => { if (!pinned) hideTimer = setTimeout(hideGloss, 200); };
 
@@ -214,7 +293,7 @@
     if (active(el) && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); showGloss(el); pinned = true; }
   });
   document.addEventListener("click", (e) => {
-    if (!pop.hidden && !pop.contains(e.target) && !e.target.closest(".gloss")) hideGloss();
+    if (!pop.hidden && !pop.contains(e.target) && !e.target.closest(".gloss, .trim-fab")) hideGloss();
   });
   document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !pop.hidden) hideGloss(); });
   form.addEventListener("input", () => { updateMarks(); if (shownFor && !active(shownFor)) hideGloss(); });
@@ -313,15 +392,6 @@
       }
       return out.filter((b) => b.text.trim());
     }
-    // Raw Chinese, Japanese or Korean chapters: ask for a voice that speaks the language.
-    function guessLang(text) {
-      const count = (re) => (text.match(re) || []).length;
-      const letters = count(/\p{L}/gu) || 1;
-      if (count(/\p{Script=Hangul}/gu) / letters > 0.3) return "ko";
-      if (count(/[\p{Script=Hiragana}\p{Script=Katakana}]/gu) / letters > 0.1) return "ja";
-      if (count(/\p{Script=Han}/gu) / letters > 0.3) return "zh";
-      return "";
-    }
     const segmenter = window.Intl?.Segmenter ? new Intl.Segmenter(undefined, { granularity: "sentence" }) : null;
     // Short pieces: some voices stop after about 15 seconds of one utterance.
     function sentences(text) {
@@ -360,7 +430,8 @@
     function start(fromTop) {
       list = blocks();
       if (!list.length) return;
-      lang = guessLang(list.slice(0, 20).map((b) => b.text).join(""));
+      // Raw Chinese, Japanese or Korean chapters: ask for a voice that speaks the language.
+      lang = chapterLang();
       if (fromTop) { at = 0; part = 0; }
       else if (!(list[at] && visible(list[at].el))) { // (else go on from where you stopped)
         // From the first paragraph that starts on screen (the title, at the top of the page),

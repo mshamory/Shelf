@@ -90,6 +90,7 @@
 <div id="selection-actions" class="trim-fab" hidden>
   <button type="button" id="trim-selection" class="small">Trim…</button>
   <button type="button" id="gloss-selection" class="small secondary">Glossary…</button>
+  {% if settings.definitions %}<button type="button" id="define-selection" class="small secondary" hidden>Define</button>{% endif %}
 </div>
 <div id="gloss-pop" class="gloss-pop" role="tooltip" hidden></div>
 <script id="glossary-data" type="application/json">{{ glossary|tojson }}</script>

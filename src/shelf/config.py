@@ -14,6 +14,7 @@ class Settings(BaseSettings):
     scan_on_startup: bool = True
     allow_uploads: bool = True  # allow uploading .wacz files through the web UI
     fetch_covers: bool = True  # download cover images referenced by metadata
+    definitions: bool = True  # the reader's Define button: asks English Wiktionary
     # Sign-in (see auth.py). Neither set: Shelf is open to anyone who can reach it.
     password: SecretStr | None = None
     auth_header: str = ""  # e.g. "Remote-User", set by a login proxy in front of Shelf

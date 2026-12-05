@@ -101,6 +101,11 @@ body { background: var(--pico-background-color); }
 #listen[aria-pressed="true"] .listen-stop { display: inline; }
 #listen.listen-waiting { animation: listen-pulse 1.2s ease-in-out infinite; }
 @keyframes listen-pulse { 50% { box-shadow: 0 0 0 .35rem color-mix(in srgb, var(--pico-primary) 35%, transparent); } }
+.define-part { display: block; margin-top: .6rem; color: var(--pico-muted-color); font-style: italic; }
+.define-senses { margin: .2rem 0 0; padding-left: 1.2rem; }
+.define-senses li { margin: .15rem 0; list-style: decimal; }
+.define-example { display: block; color: var(--pico-muted-color); font-style: italic; font-size: .9em; }
+.define-foot { margin: .6rem 0 0; font-size: .85rem; }
 .listen-note { max-width: 70rem; margin: 0 auto; padding: 0 1rem .5rem; font-size: .85rem; color: var(--pico-muted-color); }
 .speaking { background: color-mix(in srgb, var(--pico-primary) 12%, transparent); border-radius: .2rem;
   box-shadow: 0 0 0 .3rem color-mix(in srgb, var(--pico-primary) 12%, transparent); }

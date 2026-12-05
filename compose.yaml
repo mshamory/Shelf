@@ -15,6 +15,7 @@ services:
       SHELF_SCAN_ON_STARTUP: "true"
       SHELF_ALLOW_UPLOADS: "true"
       SHELF_FETCH_COVERS: "true"
+      SHELF_DEFINITIONS: "true" # the reader's Define button looks words up on Wiktionary
       # Require a password (see "Signing in" in the README).
       # SHELF_PASSWORD: "change me"
       # Or let a login proxy sign you in: the header it sets, and where it connects from.

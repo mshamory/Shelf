@@ -20,7 +20,7 @@ from sqlalchemy import func, or_
 from sqlmodel import Session, col, select
 from starlette.concurrency import run_in_threadpool
 
-from . import __version__, auth, opds
+from . import __version__, auth, dictionary, opds
 from .capture import (
     CaptureError,
     add_chapter,
@@ -822,6 +822,23 @@ def save_progress(session: SessionDep, p: Progress):
     note_read(session, novel)
     session.commit()
     return {"ok": True}
+
+
+@app.get("/api/define")
+def define_word(word: str, lang: str = ""):
+    """Definitions of a word selected in the reader (see dictionary.py)."""
+    if not settings.definitions:
+        raise HTTPException(404, "Looking up words is turned off")
+    if not word.strip() or len(word) > 200:
+        raise HTTPException(400, "Select a word to look up")
+    try:
+        found = dictionary.define(word, lang[:8])
+    except dictionary.Unavailable as e:
+        log.warning("Looking up %r: %s", word, e)
+        raise HTTPException(502, "Wiktionary can't be reached right now") from e
+    if found is None:
+        raise HTTPException(404, "Wiktionary has no definition for this")
+    return found
 
 
 # -- trimming ----------------------------------------------------------------

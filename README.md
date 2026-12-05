@@ -94,6 +94,11 @@ These show a demo library of invented novels.
   Firefox need speech-dispatcher with a voice such as espeak-ng or Piper. A browser that
   won't start speaking on a new page by itself makes the speaker button pulse: tap it to
   go on.
+- **Looking up words**: select a word in the reader (double-tap it on a phone) and press
+  **Define** for its meanings from [English Wiktionary](https://en.wiktionary.org), with
+  examples. For a form like *strode*, it shows what *stride* means too. **Add to glossary**
+  saves it with the first meaning. Shelf's server asks Wiktionary for the selected word
+  only, so it needs internet access. Set `SHELF_DEFINITIONS=false` to remove the button.
 - **Chapter editor**: **Edit text** under a chapter opens its text for fixing typos or
   removing what trim rules can't (select and delete, *Delete paragraph*, bold/italic, or
   the HTML itself). The text before each save stays in the chapter's history, where
@@ -226,6 +231,7 @@ Then open <http://localhost:8000>. The library is scanned at startup and wheneve
 | `SHELF_SCAN_ON_STARTUP`| `true`     | Scan the library when the server starts           |
 | `SHELF_ALLOW_UPLOADS`  | `true`     | Allow uploading WACZ/EPUB files in the web UI     |
 | `SHELF_FETCH_COVERS`   | `true`     | Download cover images that aren't in the archive  |
+| `SHELF_DEFINITIONS`    | `true`     | The reader's **Define** button (asks Wiktionary)  |
 | `SHELF_PORT`           | `8000`     | Port to listen on                                 |
 | `SHELF_PASSWORD`       |            | Require this password (see [Signing in](#signing-in)) |
 | `SHELF_AUTH_HEADER`    |            | Header a login proxy puts your name in, e.g. `Remote-User` |
