@@ -21,6 +21,12 @@ class Settings(BaseSettings):
     # Addresses the reverse proxy connects from (IPs, networks like 172.16.0.0/12, or *):
     # their auth header and X-Forwarded-For/-Proto are believed.
     trusted_proxies: str = "127.0.0.1,::1"
+    # Machine translation (see translate.py): libretranslate, deepl, google or azure.
+    translator: str = ""
+    translator_url: str = ""  # LibreTranslate's address; for the others, to use another endpoint
+    translator_key: SecretStr | None = None
+    translator_region: str = ""  # Azure: the Translator resource's region
+    translate_to: str = "en"
     host: str = "0.0.0.0"
     port: int = 8000
 

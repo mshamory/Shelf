@@ -12,7 +12,7 @@
     <p class="buttons">
       {% if chapters %}
         <a role="button" href="/novel/{{ novel.id }}/read">
-          {% if last %}Continue · {{ last.title }}{% else %}Start reading{% endif %}
+          {% if last %}Continue · {{ titles.get(last.url) or last.title }}{% else %}Start reading{% endif %}
         </a>
       {% endif %}
       {% if chapters %}
@@ -157,6 +157,9 @@
       </details>
       {% endif %}
       {% if has_images and not (image_fetch and image_fetch.running) %}<form method="post" action="/novel/{{ novel.id }}/images/fetch"><button class="outline secondary small" title="Download the chapters' images that aren't in the archive or saved yet">Save missing images</button></form>{% endif %}
+      {% if translator() %}<form method="post" action="/novel/{{ novel.id }}/translate">
+        {% if not novel.translate %}<input type="hidden" name="on" value="true">{% endif %}
+        <button class="outline secondary small" title="{{ 'Show chapters as they are' if novel.translate else 'Show every chapter machine-translated by ' ~ translator() ~ ', translated when you first open it' }}">{{ 'Stop translating' if novel.translate else 'Translate' }}</button></form>{% endif %}
       {% if has_archive(novel) %}<form method="post" action="/novel/{{ novel.id }}/reimport"><button class="outline secondary small">Re-import</button></form>{% endif %}
       {% if last %}<form method="post" action="/novel/{{ novel.id }}/progress/reset"><button class="outline secondary small">Reset progress</button></form>{% endif %}
     </div>
@@ -260,7 +263,7 @@
     </li>
     {% endfor %}
     <li id="ch-{{ c.id }}" class="{% if last and c.id == last.id %}current{% endif %} {% if c.hidden %}is-hidden{% endif %}">
-      <a href="/chapter/{{ c.id }}">{{ c.title }}</a>
+      <a href="/chapter/{{ c.id }}"{% if titles.get(c.url) %} title="{{ c.title }}"{% endif %}>{{ titles.get(c.url) or c.title }}</a>
       {% if show_hidden %}
         {% set edited = c.custom_title or c.custom_number or c.custom_season %}
         <span class="chapter-tools">

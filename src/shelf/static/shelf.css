@@ -137,6 +137,7 @@ body { background: var(--pico-background-color); }
   background: var(--pico-card-background-color); border-radius: var(--pico-border-radius); }
 
 /* trimming */
+.translate-error { color: var(--pico-del-color, #c0392b); }
 .trim-status { margin: -1rem 0 1.5rem; font-family: var(--pico-font-family-sans-serif); }
 .trim-fab { position: absolute; z-index: 20; box-shadow: var(--pico-card-box-shadow); }
 .dialog-actions { display: flex; justify-content: flex-end; gap: .5rem; }

@@ -25,6 +25,7 @@ from .config import settings
 from .db import Chapter, GlossaryTerm, Novel
 from .glossary import compile_terms, mark_terms
 from .images import _sniff, images_dir, read_archived_image, resolve_images
+from .translate import kept
 from .trim import apply_rules, compile_rules
 
 # Characters XML doesn't allow (control characters some sites leave in their text).
@@ -237,11 +238,15 @@ def export_epub(session: Session, novel: Novel, dest: Path, trim_rules=()) -> in
                         section, f'<h1 class="section">{_x(section)}</h1>', lang))
                     entries.append(_Entry(name, section, ""))
             content = apply_rules(ch.content_html, rules)[0] if rules else ch.content_html
+            title = ch.title or f"Chapter {i}"
+            # A novel read translated: the chapters translated so far, translated. (Exporting
+            # doesn't send the rest to the service.)
+            if novel.translate and (done := kept(session, novel.id, ch.title, content)):
+                content, title = done.content_html, done.title or title
             content = resolve_images(session, novel, content)
             content = mark_terms(content, compiled, glossary_link)[0]
             body = _xhtml_body(content, images).replace(
                 '<a class="glossref" href=', '<a epub:type="noteref" href=')
-            title = ch.title or f"Chapter {i}"
             name = f"c{i:05d}.xhtml"
             add(f"c{i:05d}", name, _page(title, (
                 f'<section epub:type="chapter"><h1>{_x(title)}</h1>\n{body}\n</section>'),

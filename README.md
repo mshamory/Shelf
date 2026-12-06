@@ -94,6 +94,9 @@ These show a demo library of invented novels.
   Firefox need speech-dispatcher with a voice such as espeak-ng or Piper. A browser that
   won't start speaking on a new page by itself makes the speaker button pulse: tap it to
   go on.
+- **Machine translation** (optional): read raw chapters translated by your own
+  LibreTranslate server, DeepL, Google or Microsoft. See
+  [Machine translation](#machine-translation).
 - **Looking up words**: select a word in the reader (double-tap it on a phone) and press
   **Define** for its meanings from [English Wiktionary](https://en.wiktionary.org), with
   examples. For a form like *strode*, it shows what *stride* means too. **Add to glossary**
@@ -233,6 +236,11 @@ Then open <http://localhost:8000>. The library is scanned at startup and wheneve
 | `SHELF_FETCH_COVERS`   | `true`     | Download cover images that aren't in the archive  |
 | `SHELF_DEFINITIONS`    | `true`     | The reader's **Define** button (asks Wiktionary)  |
 | `SHELF_PORT`           | `8000`     | Port to listen on                                 |
+| `SHELF_TRANSLATOR`     |            | `libretranslate`, `deepl`, `google` or `azure` (see [Machine translation](#machine-translation)) |
+| `SHELF_TRANSLATOR_URL` |            | Your LibreTranslate server, e.g. `http://libretranslate:5000` |
+| `SHELF_TRANSLATOR_KEY` |            | The service's API key                             |
+| `SHELF_TRANSLATOR_REGION` |         | Azure: your Translator resource's region          |
+| `SHELF_TRANSLATE_TO`   | `en`       | The language to translate into                    |
 | `SHELF_PASSWORD`       |            | Require this password (see [Signing in](#signing-in)) |
 | `SHELF_AUTH_HEADER`    |            | Header a login proxy puts your name in, e.g. `Remote-User` |
 | `SHELF_TRUSTED_PROXIES`| `127.0.0.1,::1` | Addresses or networks of your reverse proxy   |
@@ -269,6 +277,57 @@ without a login proxy. The OPDS catalog's links then start with `https://`.
 Wrong passwords are limited to 10 every 15 minutes from one address. Shelf keeps the key
 that signs its sign-in cookies in `secret_key` in the data folder; deleting it also signs
 every browser out.
+
+### Machine translation
+
+Shelf can show chapters machine-translated, for novels you only have raw. It's off until
+you pick a translation service. Either run your own [LibreTranslate](https://libretranslate.com),
+which is free and keeps the text on your server, or use your API key for a paid service:
+
+| Service | Settings |
+|---|---|
+| LibreTranslate | `SHELF_TRANSLATOR=libretranslate`, `SHELF_TRANSLATOR_URL=http://libretranslate:5000` (and `SHELF_TRANSLATOR_KEY` if your server wants one) |
+| DeepL | `SHELF_TRANSLATOR=deepl`, `SHELF_TRANSLATOR_KEY=…` (a free key ends in `:fx`) |
+| Google Cloud Translation | `SHELF_TRANSLATOR=google`, `SHELF_TRANSLATOR_KEY=…` (an API key allowed to use the Cloud Translation API) |
+| Microsoft Translator | `SHELF_TRANSLATOR=azure`, `SHELF_TRANSLATOR_KEY=…`, `SHELF_TRANSLATOR_REGION=…` (unless it's a global resource) |
+
+Then press **Translate** on a novel's page to read all its chapters translated, or
+**Translate** under a single chapter. Each chapter is translated the first time you open it
+(or when Shelf loads it ahead), as HTML, so paragraphs, emphasis and images stay. Its title
+is translated with it. The translation is kept in the database and reused. A chapter is sent
+again only if its text changes: an edit, a new trim rule, a new capture. The novel's page
+and the reader's chapter menu show the titles of chapters translated so far. **show
+untranslated** above a chapter shows its text as it is, and so does **show original**
+(which also undoes trimming). An EPUB of a translated novel has the chapters translated
+so far translated; making it doesn't send the others.
+
+Trim rules apply to the text before it's translated, and the glossary marks terms in the
+translated text, so write its terms as they appear in the translation.
+`SHELF_TRANSLATE_TO` sets the language to translate into (`en` by default). Paid services
+charge by the character of text sent, so a chapter costs about its length: a raw Chinese
+chapter is often 2,000 to 4,000 characters. DeepL's free plan includes 500,000 a month.
+
+LibreTranslate's quality is well below DeepL's or Google's, especially for Chinese,
+Japanese and Korean. Shelf sends it each paragraph without its italics and bold, which
+otherwise break its sentences apart. To run it next to Shelf, add to `compose.yaml`, with
+only the languages you need (its models download on the first start, so it takes a few
+minutes to be ready):
+
+```yaml
+services:
+  # ...shelf, with SHELF_TRANSLATOR: "libretranslate"
+  #     and SHELF_TRANSLATOR_URL: "http://libretranslate:5000"
+  libretranslate:
+    image: libretranslate/libretranslate:latest
+    environment:
+      LT_LOAD_ONLY: "en,zh,ja,ko"
+    volumes:
+      - libretranslate-models:/home/libretranslate/.local
+    restart: unless-stopped
+
+volumes:
+  libretranslate-models:
+```
 
 ## Releases
 

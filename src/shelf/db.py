@@ -53,6 +53,7 @@ class Novel(SQLModel, table=True):
     reading_status: str | None = None  # a key of reading.STATUSES; None: not on a list
     left_when_read: int | None = None  # shown chapters after your place when you last read
     updated_at: datetime | None = None  # when an import or capture last added a chapter
+    translate: bool = False  # show chapters machine-translated (see translate.py)
 
     chapters: list["Chapter"] = Relationship(
         back_populates="novel",
@@ -162,6 +163,22 @@ BROWSER_PREFIX = "browser:"
 
 def has_archive(novel: "Novel") -> bool:
     return not novel.wacz_path.startswith(BROWSER_PREFIX)
+
+
+class Translation(SQLModel, table=True):
+    """A chapter's text machine-translated. Found by a hash of the text it was translated
+    from (and the service and language), so re-imports, which recreate chapters, keep it,
+    and changed text is translated again."""
+
+    id: int | None = Field(default=None, primary_key=True)
+    novel_id: int = Field(foreign_key="novel.id", index=True, ondelete="CASCADE")
+    chapter_url: str = ""  # to forget a chapter's older translations
+    source_hash: str = Field(index=True)
+    target: str = ""
+    service: str = ""
+    title: str = ""
+    content_html: str = Field(default="", sa_column=Column(Text))
+    created_at: datetime = Field(default_factory=utcnow)
 
 
 class GlossaryTerm(SQLModel, table=True):

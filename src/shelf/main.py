@@ -10,7 +10,7 @@ from pathlib import Path
 from typing import Annotated
 from urllib.parse import urlsplit
 
-from fastapi import Depends, FastAPI, Form, HTTPException, Request, UploadFile
+from fastapi import Depends, FastAPI, Form, HTTPException, Query, Request, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
@@ -20,7 +20,7 @@ from sqlalchemy import func, or_
 from sqlmodel import Session, col, select
 from starlette.concurrency import run_in_threadpool
 
-from . import __version__, auth, dictionary, opds
+from . import __version__, auth, dictionary, opds, translate
 from .capture import (
     CaptureError,
     add_chapter,
@@ -36,6 +36,7 @@ from .db import (
     ChapterVersion,
     GlossaryTerm,
     Novel,
+    Translation,
     TrimRule,
     get_session,
     has_archive,
@@ -96,6 +97,7 @@ async def lifespan(app: FastAPI):
     settings.library_dir.mkdir(parents=True, exist_ok=True)
     settings.covers_dir.mkdir(parents=True, exist_ok=True)
     init_db()
+    translate.check_settings()
     if settings.scan_on_startup:
         start_scan()
     yield
@@ -125,6 +127,7 @@ def asset(path: str) -> str:
 
 
 templates.env.globals["asset"] = asset
+templates.env.globals["translator"] = lambda: (s.name if (s := translate.service()) else None)
 templates.env.filters["read_time"] = read_time
 
 
@@ -434,6 +437,7 @@ def novel_page(request: Request, session: SessionDep, novel_id: int, hidden: boo
         {"novel": novel, "chapters": chapters, "last": last, "show_hidden": hidden,
          "left": left, "new": new_count(novel, left), "statuses": STATUSES,
          "words_left": words_left, "words_total": sum(c.word_count for c in shown),
+         "titles": translate.kept_titles(session, novel.id) if novel.translate else {},
          "hidden_count": hidden_count, "gaps": gaps,
          "total_chapters": (len(chapters) if hidden else len(chapters) + hidden_count),
          "archive_exists": has_archive(novel)
@@ -574,6 +578,8 @@ def delete_novel(session: SessionDep, novel_id: int,
         session.delete(rule)
     for term in glossary_terms(session, novel_id):
         session.delete(term)
+    for t in session.exec(select(Translation).where(Translation.novel_id == novel_id)).all():
+        session.delete(t)
     session.delete(novel)
     session.commit()
     return flash_redirect("/", f"Deleted “{title}”")
@@ -598,6 +604,19 @@ def set_reading_status(session: SessionDep, novel_id: int,
     session.commit()
     return flash_redirect(f"/novel/{novel_id}",
                           f"Marked as {STATUSES[status]}" if status else "Removed from your lists")
+
+
+@app.post("/novel/{novel_id}/translate")
+def set_translate(session: SessionDep, novel_id: int, on: Annotated[bool, Form()] = False):
+    novel = get_novel(session, novel_id)
+    service = translate.service()
+    if on and service is None:
+        return flash_redirect(f"/novel/{novel_id}", "No translation service is set up", error=True)
+    novel.translate = on
+    session.commit()
+    return flash_redirect(f"/novel/{novel_id}",
+                          f"Chapters will be translated by {service.name} as you read them"
+                          if on else "Chapters are shown untranslated")
 
 
 @app.post("/chapter/{chapter_id}/toggle-hidden")
@@ -747,7 +766,8 @@ def continue_reading(session: SessionDep, novel_id: int):
 
 
 @app.get("/chapter/{chapter_id}", response_class=HTMLResponse)
-def reader(request: Request, session: SessionDep, chapter_id: int, original: bool = False):
+def reader(request: Request, session: SessionDep, chapter_id: int, original: bool = False,
+           translate_: Annotated[bool | None, Query(alias="translate")] = None):
     ch = session.get(Chapter, chapter_id)
     if ch is None:
         raise HTTPException(404, "Chapter not found")
@@ -762,6 +782,19 @@ def reader(request: Request, session: SessionDep, chapter_id: int, original: boo
     content, trimmed = ch.content_html, 0
     if rules and not original:
         content, trimmed = apply_rules(ch.content_html, rules)
+    # Machine translation: for the whole novel, or this chapter (?translate=1), or not (=0).
+    # The original text (?original=1) is never translated.
+    translated_by = translate_error = None
+    title = ch.title
+    wants = novel.translate if translate_ is None else translate_
+    if wants and not original and translate.service():
+        try:
+            done = translate.translate_chapter(session, novel.id, ch.url, ch.title, content)
+            content, title = done.content_html, done.title
+            translated_by = translate.service().name
+        except translate.TranslationError as e:
+            translate_error = str(e)
+            log.warning("Couldn't translate chapter %s: %s", ch.id, e)
     content = resolve_images(session, novel, content)
     terms = glossary_terms(session, novel.id)
     content, found = mark_terms(content, compile_terms(terms))
@@ -783,6 +816,9 @@ def reader(request: Request, session: SessionDep, chapter_id: int, original: boo
         {"novel": novel, "chapter": ch, "toc": toc, "index": idx, "prev_id": prev_id,
          "next_id": next_id, "resume": resume, "gaps_ahead": gaps_ahead,
          "content": content, "trimmed": trimmed, "original": original,
+         "translated_by": translated_by, "translate_error": translate_error, "title": title,
+         "titles": translate.kept_titles(session, novel.id) if translated_by else {},
+         "translate_param": translate_,
          "glossary": glossary, "has_glossary": bool(terms),
          "has_rules": bool(rules),
          "versions": version_counts(session, novel.id).get(ch.id, 0)},
