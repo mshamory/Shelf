@@ -414,6 +414,20 @@ library/
 - To upload, tick **The e-books are volumes of one novel** in **Upload** (they're saved in a
   folder under `uploads/`), or use **Add volumes** on a novel that is a folder of volumes.
 
+#### E-books for a novel you captured from the browser
+
+When you've been reading a novel chapter by chapter with the browser extension and get its
+e-books, use **Add volumes** on that novel (or choose it under **Add saved pages and e-book
+volumes to** in **Upload**). The e-books become its folder of volumes, and each book chapter
+replaces the captured chapter with the same URL or number. The captured text stays in that
+chapter's **History**, where you can restore it. Your reading place, metadata, trim rules and
+glossary stay. Captured chapters the books don't have stay too.
+
+A folder of volumes copied into the library becomes a novel of its own on the next scan. To
+join it to the captured novel, open the new novel and use **Combine with a captured novel**.
+This works the same as **Add volumes** and removes the separate novel. Combining a WACZ
+archive keeps the captured chapters instead, as a re-import does.
+
 ## Development
 
 ```sh

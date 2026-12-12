@@ -135,7 +135,7 @@
           <button type="submit" class="small">Add chapters</button>
         </form>
       </details>
-      {% if volume_folder and settings.allow_uploads %}
+      {% if (volume_folder or not has_archive(novel)) and settings.allow_uploads %}
       <details class="dropdown upload">
         <summary class="outline secondary small" role="button">Add volumes</summary>
         <form method="post" action="/upload" enctype="multipart/form-data" class="upload-form"
@@ -144,8 +144,14 @@
           <label>E-books (.epub)
             <input type="file" name="files" multiple required accept=".epub,application/epub+zip">
           </label>
+          {% if volume_folder %}
           <small class="muted">Saved into <code>{{ novel.wacz_path }}</code> with the other volumes, each
             its own section, in volume order.</small>
+          {% else %}
+          <small class="muted">Saved into a folder of volumes for this novel, each its own section, in
+            volume order. The e-books' chapters replace the captured ones; those stay in each
+            chapter's history.</small>
+          {% endif %}
           <button type="submit" class="small">Add volumes</button>
         </form>
       </details>
@@ -176,6 +182,24 @@
     }, 1500);
   </script>
   {% endif %}
+  {% endif %}
+  {% if combine_into %}
+  <details class="delete-novel combine-novel">
+    <summary>Combine with a captured novel</summary>
+    <form method="post" action="/novel/{{ novel.id }}/combine">
+      <p>Make <code>{{ novel.wacz_path }}</code> part of a novel you captured from the browser, and
+        remove this one. {% if novel.wacz_path.endswith('/') or novel.wacz_path.lower().endswith('.epub') %}The
+        e-book's chapters replace the captured ones they match; those stay in each chapter's
+        history.{% else %}Captured chapters stay; the archive fills in the rest.{% endif %}
+        That novel keeps its metadata, place and trim rules.</p>
+      <label>Novel
+        <select name="into" required>
+          {% for n in combine_into %}<option value="{{ n.id }}">{{ n.title }}</option>{% endfor %}
+        </select>
+      </label>
+      <button type="submit" class="secondary small">Combine</button>
+    </form>
+  </details>
   {% endif %}
   {% if not total_chapters %}
   <details class="delete-novel">

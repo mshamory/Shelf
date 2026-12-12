@@ -31,6 +31,7 @@ from .capture import (
 )
 from .config import settings
 from .db import (
+    BROWSER_PREFIX,
     Chapter,
     ChapterVersion,
     GlossaryTerm,
@@ -60,10 +61,13 @@ from .images import (
 )
 from .library import (
     ARCHIVE_SUFFIXES,
+    CannotCombine,
     apply_metadata,
+    combine,
     delete_captures,
     delete_versions,
     import_wacz,
+    library_rel,
     resequence,
     scan_status,
     start_scan,
@@ -267,7 +271,8 @@ async def upload(session: SessionDep, files: list[UploadFile],
                  volumes: Annotated[bool, Form()] = False):
     """WACZ archives and e-books (each one a novel) and saved pages (chapters for `novel`,
     or for a new novel), in one upload. E-books become volumes of `novel` when it is a
-    folder of volumes, or, with `volumes`, of one new novel."""
+    folder of volumes or was captured from the browser (its e-books' chapters then replace
+    the captured ones), or, with `volumes`, of one new novel."""
     archives = [f for f in files if (f.filename or "").lower().endswith(ARCHIVE_SUFFIXES)]
     pages = [f for f in files if is_saved_page(f.filename or "")]
     others = [f.filename for f in files if f not in archives and f not in pages]
@@ -286,16 +291,30 @@ async def upload(session: SessionDep, files: list[UploadFile],
 
     messages, errors, touched = [], [], []
     books = [f for f in archives if (f.filename or "").lower().endswith(".epub")]
-    folder = None
+    folder, captured = None, None
     if books and target is not None and has_archive(target) and target.wacz_path.endswith("/"):
         folder = settings.library_dir / target.wacz_path
-    elif books and target is None and volumes:
+    elif books and target is not None and not has_archive(target):
+        # A novel captured from the browser: the e-books become its folder of volumes.
+        folder = _free_folder(settings.library_dir / UPLOADS_DIR
+                              / _volumes_folder_name(books, target.title))
+        captured = sum(c.origin == "browser" for c in target.chapters)
+    elif books and target is not None:
+        archives = [f for f in archives if f not in books]
+        errors.append(f"“{target.title}” is imported from {target.wacz_path}, so e-books can't "
+                      f"be added to it as volumes; not uploaded: "
+                      + ", ".join(f.filename or "" for f in books))
+    elif books and volumes:
         folder = settings.library_dir / UPLOADS_DIR / _volumes_folder_name(books, title)
     if folder is not None:
         archives = [f for f in archives if f not in books]
         for f in books:
             await _save_upload(folder, f)
-        imported = await run_in_threadpool(import_wacz, session, folder)
+        if captured is not None:
+            target.wacz_path = library_rel(folder)
+            session.commit()
+        imported = await run_in_threadpool(import_wacz, session, folder, captured is not None,
+                                           captured is not None)
         touched.append(imported.id)
         if imported.import_error:
             errors.append(imported.import_error)
@@ -303,6 +322,9 @@ async def upload(session: SessionDep, files: list[UploadFile],
             n = len(books)
             messages.append(f"Added {n} volume{'s' if n != 1 else ''} to “{imported.title}”; "
                             f"{len(imported.chapters)} chapters in all")
+            if captured:
+                messages.append(_replaced_note(
+                    captured - sum(c.origin == "browser" for c in imported.chapters)))
             if imported.import_warning:
                 errors.append(imported.import_warning)
     for f in archives:
@@ -331,6 +353,23 @@ def _volumes_folder_name(books: list[UploadFile], title: str) -> str:
     name = title.strip() or min(names, key=len, default="") or Path(
         books[0].filename or "Volumes").stem
     return SAFE_NAME_RE.sub("_", name).strip(" .") or "Volumes"
+
+
+def _free_folder(path: Path) -> Path:
+    """`path`, or "path (2)" and so on if a folder by that name is already there."""
+    n = 1
+    found = path
+    while found.exists():
+        n += 1
+        found = path.with_name(f"{path.name} ({n})")
+    return found
+
+
+def _replaced_note(n: int) -> str:
+    if not n:
+        return "No captured chapter was replaced"
+    return (f"The e-book replaced {n} captured chapter{'s' if n != 1 else ''}; "
+            f"{'they stay' if n != 1 else 'it stays'} in the chapter's history")
 
 
 async def _save_upload(dest_dir: Path, file: UploadFile) -> Path:
@@ -399,7 +438,14 @@ def novel_page(request: Request, session: SessionDep, novel_id: int, hidden: boo
          "total_chapters": (len(chapters) if hidden else len(chapters) + hidden_count),
          "archive_exists": has_archive(novel)
          and (settings.library_dir / novel.wacz_path).is_file(),
-         "volume_folder": has_archive(novel) and novel.wacz_path.endswith("/"), "missing_total": missing_count(gaps),
+         "volume_folder": has_archive(novel) and novel.wacz_path.endswith("/"),
+         "combine_into": session.exec(
+             select(Novel).where(col(Novel.wacz_path).startswith(BROWSER_PREFIX))
+             .order_by(Novel.title)).all()
+         if has_archive(novel) and session.exec(select(Chapter.id).where(
+             Chapter.novel_id == novel_id, Chapter.origin != "archive").limit(1)).first() is None
+         else [],
+         "missing_total": missing_count(gaps),
          "missing_reasons": reason_counts(gaps),
          "gaps_before": gaps_before(chapters, gaps),
          "first_number": int(min(numbered)) if numbered else None,
@@ -483,6 +529,22 @@ async def reimport(session: SessionDep, novel_id: int):
     if novel.import_error:
         return flash_redirect(f"/novel/{novel_id}", novel.import_error, error=True)
     return flash_redirect(f"/novel/{novel_id}", f"Re-imported {len(novel.chapters)} chapters")
+
+
+@app.post("/novel/{novel_id}/combine")
+def combine_novel(session: SessionDep, novel_id: int, into: Annotated[int, Form()]):
+    """Make this novel's archive (e.g. a folder of volumes copied into the library) part of
+    a novel captured from the browser."""
+    source = get_novel(session, novel_id)
+    target = get_novel(session, into)
+    title = source.title
+    try:
+        replaced = combine(session, source, target)
+    except CannotCombine as e:
+        return flash_redirect(f"/novel/{novel_id}", str(e), error=True)
+    return flash_redirect(f"/novel/{target.id}",
+                          f"Combined “{title}” into this novel; {len(target.chapters)} "
+                          f"chapters in all. " + (_replaced_note(replaced) if replaced else ""))
 
 
 @app.post("/novel/{novel_id}/delete")

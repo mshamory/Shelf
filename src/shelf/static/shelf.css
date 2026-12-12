@@ -171,6 +171,8 @@ body { background: var(--pico-background-color); }
 .delete-novel { margin: 1rem 0; padding: .5rem 1rem; border-left: 4px solid var(--pico-del-color, #c0392b);
   background: var(--pico-card-background-color); border-radius: var(--pico-border-radius); }
 .delete-novel summary { color: var(--pico-del-color, #c0392b); }
+.delete-novel.combine-novel { border-left-color: var(--pico-primary); }
+.combine-novel summary { color: var(--pico-primary); }
 
 /* Chapter history */
 .history-item { padding-block: 1rem; margin-block: 1rem; }

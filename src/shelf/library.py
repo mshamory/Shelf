@@ -24,6 +24,7 @@ from .db import (
     Novel,
     get_engine,
     has_archive,
+    save_version,
     utcnow,
 )
 from .extract import (
@@ -696,8 +697,13 @@ def apply_metadata(
             save_cover(novel, *cover)
 
 
-def import_wacz(session: Session, path: Path, force: bool = False) -> Novel:
-    """Create or refresh the Novel for a WACZ file. Returns the novel."""
+def import_wacz(session: Session, path: Path, force: bool = False,
+                replace_captures: bool = False) -> Novel:
+    """Create or refresh the Novel for a WACZ file. Returns the novel.
+
+    Chapters sent from the browser win over the archive's, unless `replace_captures` (an
+    e-book added to a novel captured from the browser): then the archive's chapter
+    replaces the captured one, which is kept in the chapter's history."""
     rel = library_rel(path)
     size, mtime = _signature(path)
     novel = session.exec(select(Novel).where(Novel.wacz_path == rel)).first()
@@ -747,6 +753,8 @@ def import_wacz(session: Session, path: Path, force: bool = False) -> Novel:
 
     refresh_captures(session, novel)
     kept = [c for c in novel.chapters if c.origin == "browser"]
+    replaced = _replaced_by_book(kept, parsed.chapters) if replace_captures else {}
+    kept = [c for c in kept if c.id not in replaced]
     kept_urls = {_url_key(c.url) for c in kept}
     kept_numbers = {(c.season or 0, n) for c in kept for n in covered(c.number, c.number_end)
                     if c.number == int(c.number)}  # whole chapters, for unreadable numbers
@@ -758,7 +766,7 @@ def import_wacz(session: Session, path: Path, force: bool = False) -> Novel:
     novel.unreadable_chapters = {str(n): r for n, r in parsed.unreadable.items()
                                  if (0, n) not in kept_numbers}
 
-    new_chapters = []
+    new_chapters, made = [], {}
     for i, ec in enumerate(parsed.chapters):
         if _url_key(ec.url) in kept_urls or (
                 any((ec.season or 0) == (c.season or 0)
@@ -802,11 +810,31 @@ def import_wacz(session: Session, path: Path, force: bool = False) -> Novel:
                     prev.content_html, prev.char_count, True)
         session.add(ch)
         new_chapters.append(ch)
+        made[i] = ch
+    session.flush()
+    # A replaced capture and its own history become the e-book chapter's history (linked
+    # to it after move_versions: a new chapter can have the id of one just deleted).
+    relink = []
+    for c in list(novel.chapters):
+        if c.id not in replaced:
+            continue
+        ch = made[replaced[c.id]]
+        save_version(session, c, "Replaced by the e-book")
+        session.flush()
+        relink += [(v, ch) for v in session.exec(
+            select(ChapterVersion).where(ChapterVersion.chapter_id == c.id))]
+        if novel.last_chapter_id == c.id:
+            last_url = ch.url
+        session.delete(c)
     new_chapters += kept
     if kept or any(c.custom_number or c.custom_season for c in new_chapters):
         resequence(new_chapters)
     session.flush()
+    for v, _ch in relink:
+        v.chapter_id = None
     move_versions(session, dropped, {_url_key(c.url): c.id for c in new_chapters})
+    for v, ch in relink:
+        v.chapter_id = ch.id
     note_added(novel, shown_before, shown_urls(new_chapters))
     novel.last_chapter_id = next((c.id for c in new_chapters if c.url == last_url), None)
     if novel.last_chapter_id is None:
@@ -821,6 +849,96 @@ def import_wacz(session: Session, path: Path, force: bool = False) -> Novel:
     log.info("Imported %s: %d chapters (%d pages skipped)", rel, len(new_chapters),
              len(parsed.skipped))
     return novel
+
+
+METADATA_FIELDS = (
+    "nu_url", "metadata_source", "title", "cover_url", "cover_file", "description_html",
+    "novel_type", "language", "year", "status", "licensed", "rating", "votes", "authors",
+    "artists", "genres", "tags", "alt_names", "original_publisher", "english_publisher",
+)
+
+
+class CannotCombine(ValueError):
+    pass
+
+
+def combine(session: Session, source: Novel, target: Novel) -> int:
+    """Make `source`'s archive (a WACZ, an e-book or a folder of volumes) the archive of
+    `target`, a novel captured from the browser, and drop `source`. An e-book's chapters
+    replace the captured ones they match, which stay in their history; a WACZ's don't (as
+    on any re-import). `target` keeps its metadata, reading place, trim rules and glossary,
+    and gets `source`'s where it has none. Returns how many captures were replaced."""
+    if source.id == target.id or not has_archive(source) or has_archive(target):
+        raise CannotCombine("Only a novel with an archive can be combined into one "
+                            "captured from the browser")
+    if any(c.origin != "archive" for c in source.chapters):
+        raise CannotCombine(f"“{source.title}” has chapters sent from the browser")
+    from .db import GlossaryTerm, TrimRule
+
+    path = settings.library_dir / source.wacz_path
+    book = path.is_dir() or path.suffix.lower() == ".epub"
+    captured = sum(c.origin == "browser" for c in target.chapters)
+    # What `source` has that `target` doesn't.
+    if not target.metadata_source and source.metadata_source:
+        for f in METADATA_FIELDS:
+            setattr(target, f, getattr(source, f))
+    elif source.cover_file and source.cover_file != target.cover_file:
+        (settings.covers_dir / source.cover_file).unlink(missing_ok=True)
+    last_url = None
+    if target.last_chapter_id is None and source.last_chapter_id is not None:
+        last_url = next((c.url for c in source.chapters if c.id == source.last_chapter_id), None)
+        target.last_position, target.last_read_at = source.last_position, source.last_read_at
+    for model in (TrimRule, GlossaryTerm):
+        for row in session.exec(select(model).where(model.novel_id == source.id)):
+            row.novel_id = target.id
+    # Its chapters' history goes to the chapters at their URLs (linked after the import:
+    # a new chapter can have the id of one deleted here).
+    urls = {c.id: _url_key(c.url) for c in source.chapters}
+    moving = []
+    for v in session.exec(select(ChapterVersion).where(ChapterVersion.novel_id == source.id)):
+        v.novel_id = target.id
+        moving.append((v, urls.get(v.chapter_id)))
+        v.chapter_id = None
+    rel = source.wacz_path
+    for c in list(source.chapters):
+        session.delete(c)
+    delete_captures(source.id)
+    session.delete(source)
+    session.flush()
+    target.wacz_path = rel
+    session.flush()
+    import_wacz(session, path, force=True, replace_captures=book)
+    by_url = {_url_key(c.url): c.id for c in target.chapters}
+    for v, key in moving:
+        v.chapter_id = by_url.get(key)
+    if last_url is not None:
+        target.last_chapter_id = next((c.id for c in target.chapters if c.url == last_url),
+                                      None)
+    session.commit()
+    session.refresh(target)
+    return captured - sum(c.origin == "browser" for c in target.chapters)
+
+
+def _replaced_by_book(captured: list[Chapter],
+                      book: list[ExtractedChapter]) -> dict[int, int]:
+    """The captured chapters a book's chapters replace, as {chapter id: index in `book`}:
+    the one at the same URL, else the one with the same number in the same part, or, for
+    a capture without a part (the book has volumes, the site didn't), the only chapter in
+    the book with its number."""
+    found = {}
+    by_url = {_url_key(ec.url): i for i, ec in enumerate(book)}
+    for c in captured:
+        if (i := by_url.get(_url_key(c.url))) is not None:
+            found[c.id] = i
+            continue
+        same = [i for i, ec in enumerate(book)
+                if same_chapter(ec.number, ec.number_end, c.number, c.number_end)]
+        in_part = [i for i in same if (book[i].season or 0) == (c.season or 0)]
+        if in_part:
+            found[c.id] = in_part[0]
+        elif c.season is None and len(same) == 1:
+            found[c.id] = same[0]
+    return found
 
 
 def move_versions(session: Session, dropped: dict[int, str], by_url: dict[str, int]) -> None:
