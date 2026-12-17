@@ -90,3 +90,41 @@ def test_edits_survive_reimport_and_can_be_undone(client):  # noqa: F811
     client.post(f"/novel/{nid}/reimport")
     cid = chapter_ids(client, nid)[0]
     assert "My own words." not in client.get(f"/chapter/{cid}").text
+
+
+def test_edit_title_and_number_with_the_text(client):  # noqa: F811
+    nid = client.post("/api/novels", json={"title": "Night Train"}).json()["novel"]["id"]
+    for n in (1, 2, 3):
+        client.post(f"/api/novels/{nid}/chapters", json={
+            "url": f"https://example.com/night-train/chapter-{n}", "html": page(n)})
+    cid = chapter_ids(client, nid)[0]
+    # The icon in the reader's bar opens the editor, with the detected values as hints.
+    reader = client.get(f"/chapter/{cid}").text
+    assert f'href="/chapter/{cid}/text" id="edit-chapter"' in reader and "Edit text" not in reader
+    page_html = client.get(f"/chapter/{cid}/text").text
+    assert 'name="title" value=""' in page_html and 'placeholder="Chapter 1: Stop 1"' in page_html
+    assert 'name="season"' not in page_html  # no sections in this novel
+    text = editor_html(client, cid)
+
+    # The title and number alone: no new version of the text, and the chapter moves.
+    r = client.post(f"/chapter/{cid}/text", data={"html": text, "details": "1",
+                                                  "title": "The Start", "number": "4"})
+    assert "Chapter saved" in r.text
+    assert chapter_ids(client, nid)[-1] == cid
+    reader = client.get(f"/chapter/{cid}").text
+    assert "<h1>The Start</h1>" in reader and "earlier version" not in reader
+    page_html = client.get(f"/chapter/{cid}/text").text
+    assert 'name="title" value="The Start"' in page_html and 'value="4"' in page_html
+
+    # A bad number changes nothing.
+    r = client.post(f"/chapter/{cid}/text", data={"html": "<p>Other words.</p>",
+                                                  "details": "1", "number": "four"})
+    assert "isn&#39;t a chapter number" in r.text or "isn't a chapter number" in r.text
+    assert "<h1>The Start</h1>" in client.get(f"/chapter/{cid}").text
+
+    # Text and title together; empty fields go back to the detected ones.
+    r = client.post(f"/chapter/{cid}/text", data={"html": "<p>New words.</p>",
+                                                  "details": "1", "title": "", "number": ""})
+    reader = client.get(f"/chapter/{cid}").text
+    assert "<h1>Chapter 1: Stop 1</h1>" in reader and "New words." in reader
+    assert "1 earlier version" in reader and chapter_ids(client, nid)[0] == cid

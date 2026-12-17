@@ -72,8 +72,7 @@
     });
   });
 
-  editor.addEventListener("input", () => (dirty = true));
-  source.addEventListener("input", () => (dirty = true));
+  form.addEventListener("input", () => (dirty = true));  // the text, its HTML, the details
   // Pasted text comes in plain, not with another site's markup.
   editor.addEventListener("paste", (e) => {
     const text = e.clipboardData && e.clipboardData.getData("text/plain");

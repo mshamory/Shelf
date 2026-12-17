@@ -95,7 +95,7 @@ body { background: var(--pico-background-color); }
 .reader-settings { display: grid; grid-template-columns: repeat(auto-fit, minmax(11.5rem, 1fr)); gap: .5rem 1rem; padding: .75rem 1rem; max-width: 70rem; margin: 0 auto; font-size: .85rem; }
 .reader-settings label { margin: 0; }
 .reader-settings select, .reader-settings input { margin: .2rem 0 0; }
-#listen { display: inline-flex; padding: .3rem .45rem; line-height: 1; }
+#listen, #edit-chapter { display: inline-flex; padding: .3rem .45rem; line-height: 1; }
 #listen[hidden] { display: none; }
 #listen .listen-stop, #listen[aria-pressed="true"] .listen-play { display: none; }
 #listen[aria-pressed="true"] .listen-stop { display: inline; }
@@ -196,6 +196,13 @@ body { background: var(--pico-background-color); }
 .editor-body:focus { border-color: var(--pico-primary); }
 .editor-body img[data-shelf-src][title] { opacity: .7; }
 .editor-source { font-family: var(--pico-font-family-monospace); font-size: .85rem; min-height: 60vh; }
+.editor-details { display: grid; grid-template-columns: minmax(0, 1fr) 8rem auto; gap: 0 1rem;
+  margin-top: 1rem; }
+.editor-details label { margin-bottom: 0; }
+.editor-details input, .editor-details select { margin-bottom: .25rem; }
+.editor-details + small { display: block; margin-bottom: 1rem; }
+@media (max-width: 576px) { .editor-details { grid-template-columns: 1fr 1fr; }
+  .editor-details .editor-title { grid-column: 1 / -1; } }
 
 /* Glossary */
 .chapter-body .gloss { text-decoration: underline dotted; text-decoration-color: var(--pico-muted-color);

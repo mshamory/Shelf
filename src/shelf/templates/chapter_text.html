@@ -8,7 +8,7 @@
   <ul>
     <li><a href="/novel/{{ novel.id }}">{{ novel.title }}</a></li>
     <li><a href="/chapter/{{ chapter.id }}">{{ chapter.title }}</a></li>
-    <li>Edit text</li>
+    <li>Edit</li>
   </ul>
 </nav>
 <form method="post" action="/chapter/{{ chapter.id }}/text" id="editor-form" class="chapter-editor">
@@ -29,7 +29,31 @@
     before in the chapter's <a href="/chapter/{{ chapter.id }}/history">history</a>{% if versions %} ({{ versions }} earlier version{{ 's' if versions != 1 }}){% endif %}, and re-imports keep your edit.
     {% if trimmed %}This shows the text before trim rules: they remove {{ trimmed }} passage{{ 's' if trimmed != 1 }} from it when reading.{% endif %}
   </small></p>
-  <h1 class="editor-title">{{ chapter.title }}</h1>
+  <input type="hidden" name="details" value="1">
+  <div class="editor-details">
+    <label class="editor-title">Title
+      <input name="title" value="{{ chapter.title if chapter.custom_title else '' }}"
+             placeholder="{{ chapter.auto_title or chapter.title }}">
+    </label>
+    <label>Number
+      <input name="number" value="{{ chapter.number|chapter_number(chapter.number_end) if chapter.custom_number else '' }}"
+             placeholder="{{ chapter.auto_number|chapter_number(chapter.auto_number_end) or 'none' }}"
+             pattern="\s*\d+(\.\d+)?(\s*-\s*\d{1,2}|\s*(–|—|~|\.\.|to|TO|To)\s*\d+)?\s*"
+             title="e.g. 12, 12.5, 207-2 (part 2 of chapter 207) or 96 to 97 (one post for two chapters)">
+    </label>
+    {% if seasons %}
+    <label>Section
+      <select name="season">
+        <option value="auto">Detected{% if chapter.auto_season_label %} ({{ chapter.auto_season_label }}){% endif %}</option>
+        <option value="none" {% if chapter.custom_season and chapter.season is none %}selected{% endif %}>No section</option>
+        {% for s, label in seasons %}<option value="{{ s }}" {% if chapter.custom_season and chapter.season == s %}selected{% endif %}>{{ label }}</option>{% endfor %}
+      </select>
+    </label>
+    {% elif chapter.custom_season %}
+    <input type="hidden" name="season" value="none">
+    {% endif %}
+  </div>
+  <small class="muted">Leave the title or number empty for the detected one (shown greyed).</small>
   <div class="chapter-body editor-body" id="editor" contenteditable="true" spellcheck="true" lang="en"
        role="textbox" aria-multiline="true" aria-label="Chapter text">{{ content|safe }}</div>
   <textarea id="editor-source" class="editor-source" rows="24" spellcheck="false" hidden aria-label="Chapter HTML"></textarea>

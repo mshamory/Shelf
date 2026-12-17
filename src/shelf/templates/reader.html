@@ -23,6 +23,9 @@
       <svg class="listen-play" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9H4z" fill="currentColor"/><path d="M16 8.5a5 5 0 0 1 0 7M18.5 6a8.5 8.5 0 0 1 0 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
       <svg class="listen-stop" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><rect x="6" y="5" width="4" height="14" rx="1" fill="currentColor"/><rect x="14" y="5" width="4" height="14" rx="1" fill="currentColor"/></svg>
     </button>
+    <a href="/chapter/{{ chapter.id }}/text" id="edit-chapter" role="button" class="outline secondary small" title="Edit this chapter (E)" aria-label="Edit this chapter">
+      <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16v4z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M13.5 6.5l4 4" fill="none" stroke="currentColor" stroke-width="2"/></svg>
+    </a>
     <button type="button" id="settings-toggle" class="outline secondary small" aria-expanded="false" aria-controls="settings" title="Reading settings">Aa</button>
   </nav>
   <form id="settings" class="reader-settings" hidden>
@@ -75,7 +78,6 @@
   <div class="chapter-body">{{ content|safe }}</div>
   <footer class="chapter-foot">
     <small class="muted">{% if chapter.url.startswith('epub:') %}From the e-book <code>{{ epub_file(novel, chapter.url) }}</code>{% else %}Captured from <a href="{{ chapter.url }}" target="_blank" rel="noopener noreferrer">{{ chapter.url }}</a>{% endif %}{% if chapter.captured_at %} · {{ chapter.captured_at|captured }}{% endif %}
-      · <a href="/chapter/{{ chapter.id }}/text">Edit text</a>
       {%- if translator() and not translated_by and not translate_error and not original %} · <a href="/chapter/{{ chapter.id }}?translate=1" title="Machine-translate this chapter with {{ translator() }}">Translate</a>{% endif %}
       {%- if versions %} · <a href="/chapter/{{ chapter.id }}/history">{{ versions }} earlier version{{ 's' if versions != 1 }}</a>{% endif %}</small>
   </footer>

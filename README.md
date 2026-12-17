@@ -102,10 +102,11 @@ These show a demo library of invented novels.
   examples. For a form like *strode*, it shows what *stride* means too. **Add to glossary**
   saves it with the first meaning. Shelf's server asks Wiktionary for the selected word
   only, so it needs internet access. Set `SHELF_DEFINITIONS=false` to remove the button.
-- **Chapter editor**: **Edit text** under a chapter opens its text for fixing typos or
-  removing what trim rules can't (select and delete, *Delete paragraph*, bold/italic, or
-  the HTML itself). The text before each save stays in the chapter's history, where
-  *Restore* undoes an edit. Re-imports and re-extraction keep edited text; only sending
+- **Chapter editor**: the pencil in the reader's bar (or the E key) opens the chapter for
+  fixing typos or removing what trim rules can't (select and delete, *Delete paragraph*,
+  bold/italic, or the HTML itself). Its title, number and section can be changed there too;
+  left empty, they're the detected ones. The text before each save stays in the chapter's
+  history, where *Restore* undoes an edit. Re-imports and re-extraction keep edited text; only sending
   the chapter again from the browser replaces it. Trim rules still apply on top of edits.
 - **Glossary**: each novel's names, places and terms with a description, marked in the
   reader wherever they appear; hover, tap or Tab to one to see what it is. A term matches

@@ -43,6 +43,7 @@
     const link = (rel) => document.querySelector(`a[rel="${rel}"]`);
     if (e.key === "ArrowLeft" && link("prev")) location.href = link("prev").href;
     if (e.key === "ArrowRight" && link("next")) location.href = link("next").href;
+    if (e.key === "e" && !e.shiftKey) location.href = document.getElementById("edit-chapter").href;
   });
 
   // ---- touch: tap the edges to move on, the bar hides while you read ----------------

@@ -703,24 +703,50 @@ def edit_chapter(
     back = f"/novel/{ch.novel_id}?hidden=1#ch-{ch.id}"
     novel = get_novel(session, ch.novel_id)
     new_before = new_chapters(session, novel)
-    auto_title = ch.auto_title or ch.title
     if reset:
         title, number, season = "", "", "auto"
+    error = set_chapter_details(session, ch, title, number, season)
+    if error:
+        return flash_redirect(back, error, error=True)
+    reorder_chapters(session, novel, new_before)
+    session.commit()
+    return flash_redirect(back, "Chapter reset" if reset else "Chapter saved")
 
+
+DETAILS = ("title", "custom_title", "number", "number_end", "custom_number", "season",
+           "season_label", "custom_season")
+
+
+def set_chapter_details(session: Session, ch: Chapter, title: str, number: str,
+                        season: str) -> str | None:
+    """Set the chapter's title, number and section as edited; an empty title or number,
+    or season "auto", is the detected one. Returns what's wrong, if anything (nothing
+    is changed then)."""
+    number = number.strip()
+    value = end = None
+    if number:
+        try:
+            value, end = parse_chapter_number(number)
+        except ValueError:
+            return f"“{number}” isn't a chapter number (e.g. 12, 12.5, 207-2 or 96 to 97)"
+    wanted, labels = None, {}
+    if season not in ("auto", "none"):
+        labels = dict(novel_seasons(session, ch.novel_id))
+        try:
+            wanted = int(season)
+        except ValueError:
+            wanted = -1
+        if wanted not in labels:
+            return "Unknown season"
+
+    auto_title = ch.auto_title or ch.title
     title = title.strip()
     if title and title != auto_title:
         ch.title, ch.custom_title = title, True
     else:
         ch.title, ch.custom_title = auto_title, False
 
-    number = number.strip()
     if number:
-        try:
-            value, end = parse_chapter_number(number)
-        except ValueError:
-            return flash_redirect(
-                back, f"“{number}” isn't a chapter number (e.g. 12, 12.5, 207-2 or 96 to 97)",
-                error=True)
         ch.number, ch.number_end = value, end
         ch.custom_number = (value, end) != (ch.auto_number, ch.auto_number_end)
     else:
@@ -733,23 +759,19 @@ def edit_chapter(
         ch.season, ch.season_label = None, ""
         ch.custom_season = ch.auto_season is not None
     else:
-        labels = dict(novel_seasons(session, ch.novel_id))
-        try:
-            wanted = int(season)
-        except ValueError:
-            wanted = -1
-        if wanted not in labels:
-            return flash_redirect(back, "Unknown season", error=True)
         ch.season, ch.season_label = wanted, labels[wanted]
         ch.custom_season = wanted != ch.auto_season
-
     session.add(ch)
+    return None
+
+
+def reorder_chapters(session: Session, novel: Novel, new_before: int) -> None:
+    """After a chapter's number or section changed: the novel's chapters in order again,
+    without your edit counting as new chapters."""
     session.flush()
-    chapters = list(session.exec(select(Chapter).where(Chapter.novel_id == ch.novel_id)).all())
+    chapters = list(session.exec(select(Chapter).where(Chapter.novel_id == novel.id)).all())
     resequence(chapters)
     keep_new(session, novel, new_before)
-    session.commit()
-    return flash_redirect(back, "Chapter reset" if reset else "Chapter saved")
 
 
 # -- reader ------------------------------------------------------------------
@@ -861,25 +883,43 @@ def chapter_text(request: Request, session: SessionDep, chapter_id: int):
         request, "chapter_text.html",
         {"novel": novel, "chapter": ch, "trimmed": trimmed,
          "content": editable_images(session, novel, ch.content_html),
+         "seasons": novel_seasons(session, novel.id),
          "versions": version_counts(session, novel.id).get(ch.id, 0)})
 
 
 @app.post("/chapter/{chapter_id}/text")
 def save_chapter_text(session: SessionDep, chapter_id: int,
-                      html: Annotated[str, Form()] = ""):
-    """Save edited text. The text before goes into the chapter's history."""
+                      html: Annotated[str, Form()] = "",
+                      details: Annotated[bool, Form()] = False,
+                      title: Annotated[str, Form()] = "",
+                      number: Annotated[str, Form()] = "",
+                      season: Annotated[str, Form()] = "auto"):
+    """Save edited text, and with `details` the title, number and section (empty, or
+    "auto", for the detected ones). The text before goes into the chapter's history."""
     ch = session.get(Chapter, chapter_id)
     if ch is None:
         raise HTTPException(404, "Chapter not found")
     new = sanitize(restore_image_sources(html)).strip()
-    if not text_length(new) and "<img" not in new:
+    text_changed = new != sanitize(ch.content_html).strip()
+    if text_changed and not text_length(new) and "<img" not in new:
         return flash_redirect(f"/chapter/{ch.id}/text",
                               "The chapter would be empty. To drop it, hide it in the "
                               "chapter list instead.", error=True)
-    if new == sanitize(ch.content_html).strip():
+    novel = get_novel(session, ch.novel_id)
+    new_before = new_chapters(session, novel)
+    before = [getattr(ch, f) for f in DETAILS]
+    if details:
+        error = set_chapter_details(session, ch, title, number, season)
+        if error:
+            return flash_redirect(f"/chapter/{ch.id}/text", error, error=True)
+    details_changed = [getattr(ch, f) for f in DETAILS] != before
+    if not text_changed and not details_changed:
         return flash_redirect(f"/chapter/{ch.id}", "No changes")
-    save_version(session, ch, "Replaced by your edit")
-    ch.content_html, ch.char_count, ch.custom_content = new, text_length(new), True
+    if text_changed:
+        save_version(session, ch, "Replaced by your edit")
+        ch.content_html, ch.char_count, ch.custom_content = new, text_length(new), True
+    if details_changed:
+        reorder_chapters(session, novel, new_before)
     session.commit()
     return flash_redirect(f"/chapter/{ch.id}", "Chapter saved")
 
