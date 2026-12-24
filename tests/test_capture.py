@@ -459,3 +459,20 @@ def test_phone_versions_of_a_site_are_the_same_site(client):  # noqa: F811
     assert r["action"] == "updated" and not r.get("other_page")
     (novel,) = client.get("/api/novels").json()["novels"]
     assert novel["id"] == nid and novel["chapters"] == 1
+
+
+def test_android_folder_is_a_whole_extension():
+    """`web-ext run` in extension-android/ must find every file the pages load (the shared
+    ones are links to extension/)."""
+    import json
+    import re
+
+    root = shelf_dir() / "extension-android"
+    for page in ("popup.html", "options.html"):
+        html = (root / page).read_text()
+        for src in re.findall(r'(?:src|href)="([^":]+\.(?:js|css))"', html):
+            assert (root / src).is_file(), f"{page} loads {src}, missing from extension-android/"
+    manifest = json.loads((root / "manifest.json").read_text())
+    for icon in [*manifest["icons"].values(), manifest["options_ui"]["page"],
+                 manifest["action"]["default_popup"]]:
+        assert (root / icon).is_file(), icon

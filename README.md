@@ -220,7 +220,10 @@ Android installs only signed add-ons from a file:
 
 To try it without signing, connect the phone with USB debugging on and run
 `web-ext run -t firefox-android --adb-device <device> --firefox-apk org.mozilla.firefox` in
-the unzipped folder. This installs it until Firefox restarts.
+the unzipped folder, or in `src/shelf/extension-android/` in a checkout of Shelf. There, the
+shared scripts are links to `src/shelf/extension/`. This installs it until Firefox restarts.
+Set Shelf's address to one the phone can reach: its address on your network or its HTTPS
+address, not `localhost`.
 
 ### Saved web pages
 
