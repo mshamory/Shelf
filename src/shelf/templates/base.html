@@ -5,14 +5,15 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="light dark">
   <title>{% block title %}Shelf{% endblock %}</title>
-  <link rel="stylesheet" href="{{ asset('vendor/pico.min.css') }}">
+  <link rel="preload" href="{{ asset('vendor/fonts/inter-latin-wght-normal.woff2') }}" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="{{ asset('vendor/fonts/noto-serif-latin-wght-normal.woff2') }}" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="{{ asset('shelf.css') }}">
   <link rel="manifest" href="/manifest.webmanifest">
   <link rel="icon" type="image/svg+xml" href="{{ asset('icons/icon.svg') }}">
   <link rel="icon" type="image/png" sizes="32x32" href="{{ asset('icons/favicon-32.png') }}">
   <link rel="apple-touch-icon" href="{{ asset('icons/apple-touch-icon.png') }}">
-  <meta name="theme-color" media="(prefers-color-scheme: light)" content="#ffffff">
-  <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#13171f">
+  <meta name="theme-color" media="(prefers-color-scheme: light)" content="#fafaf9">
+  <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#0e0e10">
   <meta name="apple-mobile-web-app-title" content="Shelf">
   <script>
     // Apply the saved theme before first paint.
@@ -22,19 +23,23 @@
   {% block head %}{% endblock %}
 </head>
 <body class="{% block body_class %}{% endblock %}">
+  {%- from "_icons.html" import icon %}
+  {%- set path = request.url.path %}
   {% block header %}
-  <header class="container">
-    <nav>
-      <ul><li><a href="/" class="brand"><img class="brand-icon" src="{{ asset('icons/icon.svg') }}" alt="" width="28" height="28"><strong>Shelf</strong></a></li></ul>
-      <ul>
-        <li>
-          <form action="/search" method="get" role="search" class="nav-search">
-            <input type="search" name="q" placeholder="Search chapters" aria-label="Search chapters"
-                   value="{{ request.query_params.get('q', '') if request.url.path == '/search' else '' }}">
-          </form>
-        </li>
-      </ul>
-    </nav>
+  <header class="site-bar">
+    <div class="container">
+      <a href="/" class="brand"><img class="brand-icon" src="{{ asset('icons/icon.svg') }}" alt="" width="24" height="24">Shelf</a>
+      <nav class="site-nav" aria-label="Shelf">
+        <a href="/" {% if path == '/' or path.startswith('/novel') %}aria-current="page"{% endif %}>Library</a>
+        <a href="/search" {% if path == '/search' %}aria-current="page"{% endif %}>Search</a>
+        <a href="/offline" {% if path == '/offline' %}aria-current="page"{% endif %}>Offline</a>
+      </nav>
+      <form action="/search" method="get" role="search" class="search-field">
+        {{ icon("search", 16) }}
+        <input type="search" name="q" placeholder="Search chapters" aria-label="Search chapters"
+               value="{{ request.query_params.get('q', '') if path == '/search' else '' }}">
+      </form>
+    </div>
   </header>
   {% endblock %}
   <main class="{% block main_class %}container{% endblock %}">
@@ -47,11 +52,21 @@
     {% block content %}{% endblock %}
   </main>
   {% block footer %}
-  <footer class="container"><small><span{% if commit %} title="Commit {{ commit }}"{% endif %}>Shelf {{ version }}</span> · <a href="/extension.zip" title="Browser extension that sends pages as displayed to Shelf">Browser extension</a> · <a href="/opds" title="Add this address to an e-reader app (KOReader, Thorium, Moon+ Reader...) to download novels as EPUBs">OPDS catalog</a> · <a href="/offline" title="Choose what this device keeps for reading without a connection">Offline reading</a>
+  <footer class="site-foot"><div class="container">
+    <span{% if commit %} title="Commit {{ commit }}"{% endif %}>Shelf {{ version }}</span>
+    <a href="/extension.zip" title="Browser extension that sends pages as displayed to Shelf">Browser extension</a>
+    <a href="/opds" title="Add this address to an e-reader app (KOReader, Thorium, Moon+ Reader...) to download novels as EPUBs">OPDS catalog</a>
+    <a href="/offline" title="Choose what this device keeps for reading without a connection">Offline reading</a>
     {%- set who = signed_in_as(request) %}
-    {%- if who and who[0] == "header" %} · Signed in as {{ who[1] }}
-    {%- elif who and who[0] == "cookie" %} · <form action="/logout" method="post" class="inline-form"><button type="submit" class="link-button">Sign out</button></form>
-    {%- endif %}</small></footer>
+    {%- if who and who[0] == "header" %}<span>Signed in as {{ who[1] }}</span>
+    {%- elif who and who[0] == "cookie" %}<form action="/logout" method="post" class="inline-form"><button type="submit" class="link-button">Sign out</button></form>
+    {%- endif %}
+  </div></footer>
+  <nav class="tab-bar" aria-label="Shelf">
+    <a href="/" {% if path == '/' or path.startswith('/novel') %}aria-current="page"{% endif %}>{{ icon("book-open", 20) }}Library</a>
+    <a href="/search" {% if path == '/search' %}aria-current="page"{% endif %}>{{ icon("search", 20) }}Search</a>
+    <a href="/offline" {% if path == '/offline' %}aria-current="page"{% endif %}>{{ icon("cloud-download", 20) }}Offline</a>
+  </nav>
   {% endblock %}
   {% block scripts %}{% endblock %}
   <script>

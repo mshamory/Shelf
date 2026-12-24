@@ -246,10 +246,17 @@ def library(request: Request, session: SessionDep, q: str = "", sort: str = "rec
             ch = session.get(Chapter, n.last_chapter_id)
             if ch:
                 progress[n.id] = ch
+    # Continue reading: the novels read last that have chapters left, on the unfiltered
+    # library. Finished and dropped novels aren't offered.
+    resume = [] if q or status else sorted(
+        (n for n in novels if n.id in progress and left.get(n.id) and n.last_read_at
+         and n.reading_status not in ("finished", "dropped")),
+        key=lambda n: n.last_read_at, reverse=True)[:3]
     return templates.TemplateResponse(
         request,
         "library.html",
         {"novels": novels, "counts": counts, "progress": progress, "q": q, "sort": sort,
+         "resume": resume,
          "scan": scan_status, "missing": missing, "status": status,
          "statuses": STATUSES, "status_counts": status_counts, "new": new, "left": left,
          "all_novels": sorted(session.exec(select(Novel)).all(), key=lambda n: n.title.lower())},
@@ -1264,7 +1271,7 @@ def web_manifest():
         {"id": "/", "name": "Shelf", "short_name": "Shelf",
          "description": "Your web-novel archives and e-books, in one reader.",
          "start_url": "/", "scope": "/", "display": "standalone",
-         "background_color": "#fbf4e6", "theme_color": "#fbf4e6", "icons": icons},
+         "background_color": "#fafaf9", "theme_color": "#fafaf9", "icons": icons},
         media_type="application/manifest+json", headers={"Cache-Control": "no-cache"})
 
 

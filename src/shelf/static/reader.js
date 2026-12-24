@@ -30,9 +30,17 @@
   });
 
   const toggle = document.getElementById("settings-toggle");
-  toggle.addEventListener("click", () => {
-    form.hidden = !form.hidden;
-    toggle.setAttribute("aria-expanded", String(!form.hidden));
+  const showSettings = (show) => {
+    form.hidden = !show;
+    toggle.setAttribute("aria-expanded", String(show));
+  };
+  toggle.addEventListener("click", () => showSettings(form.hidden));
+  // The settings float over the text: a click elsewhere, or Escape, closes them.
+  document.addEventListener("click", (e) => {
+    if (!form.hidden && !form.contains(e.target) && !toggle.contains(e.target)) showSettings(false);
+  });
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && !form.hidden) { showSettings(false); toggle.focus(); }
   });
 
   document.getElementById("toc").addEventListener("change", (e) => { location.href = "/chapter/" + e.target.value; });

@@ -1,24 +1,67 @@
 {% extends "base.html" %}
 {% block content %}
-<section class="toolbar">
-  <form method="get" class="filter" role="search">
-    <input type="search" name="q" value="{{ q }}" placeholder="Filter by title, author, genre, tag…" aria-label="Filter library">
-    <select name="sort" aria-label="Sort" onchange="this.form.submit()">
-      <option value="recent" {% if sort == 'recent' %}selected{% endif %}>Recently read</option>
-      <option value="updated" {% if sort == 'updated' %}selected{% endif %}>Recently updated</option>
-      <option value="added" {% if sort == 'added' %}selected{% endif %}>Recently added</option>
-      <option value="title" {% if sort == 'title' %}selected{% endif %}>Title</option>
-    </select>
-    {% if status %}<input type="hidden" name="status" value="{{ status }}">{% endif %}
-  </form>
-  <div class="actions">
+{%- from "_icons.html" import icon %}
+{% if scan.errors and not scan.running %}
+<details class="scan-errors disclosure">
+  <summary>{{ scan.errors|length }} archive(s) had problems during the last scan</summary>
+  <ul>{% for e in scan.errors %}<li><code>{{ e }}</code></li>{% endfor %}</ul>
+</details>
+{% endif %}
+
+{% if resume %}
+<section aria-labelledby="resume-head">
+  <div class="section-head">
+    <h2 id="resume-head">Continue reading</h2>
+  </div>
+  <div class="resume-row">
+    {% for novel in resume %}{% set p = progress[novel.id] %}{% set total = counts.get(novel.id, 0) %}{% set done = total - left.get(novel.id, 0) %}
+    <a class="resume" href="/chapter/{{ p.id }}">
+      {% include "_cover.html" %}
+      <span class="resume-text">
+        <span class="resume-title">{{ novel.title }}</span>
+        <span class="resume-chapter">{{ p.title }}</span>
+        <span class="progress-row"><span class="bar"><span style="width: {{ (100 * done / total)|round(1) if total else 0 }}%"></span></span>
+          {{ left[novel.id] }} left{% if new.get(novel.id) %} · {{ new[novel.id] }} new{% endif %}</span>
+      </span>
+    </a>
+    {% endfor %}
+  </div>
+</section>
+{% endif %}
+
+<div class="section-head">
+  <h2>Library</h2>
+  {% if status_counts.values()|sum or status %}
+  <nav class="status-filter" aria-label="Reading lists">
+    <a href="/?{{ {'q': q, 'sort': sort}|urlencode }}" {% if not status %}aria-current="page"{% endif %}>All</a>
+    {% for key, label in statuses.items() %}{% if status_counts[key] or status == key %}
+    <a href="/?{{ {'q': q, 'sort': sort, 'status': key}|urlencode }}" {% if status == key %}aria-current="page"{% endif %}>{{ label }} <span>{{ status_counts[key] }}</span></a>
+    {% endif %}{% endfor %}
+    {% if status_counts.new or status == 'new' %}
+    <a href="/?{{ {'q': q, 'sort': sort, 'status': 'new'}|urlencode }}" class="has-new" {% if status == 'new' %}aria-current="page"{% endif %}>New chapters <span>{{ status_counts.new }}</span></a>
+    {% endif %}
+  </nav>
+  {% endif %}
+  <span class="spacer"></span>
+  <div class="library-tools">
+    <form method="get" class="library-filter" role="search">
+      <span class="search-field">{{ icon("search", 16) }}
+        <input type="search" name="q" value="{{ q }}" placeholder="Filter library" title="Title, author, genre or tag" aria-label="Filter library"></span>
+      <select name="sort" aria-label="Sort" onchange="this.form.submit()">
+        <option value="recent" {% if sort == 'recent' %}selected{% endif %}>Recently read</option>
+        <option value="updated" {% if sort == 'updated' %}selected{% endif %}>Recently updated</option>
+        <option value="added" {% if sort == 'added' %}selected{% endif %}>Recently added</option>
+        <option value="title" {% if sort == 'title' %}selected{% endif %}>Title</option>
+      </select>
+      {% if status %}<input type="hidden" name="status" value="{{ status }}">{% endif %}
+    </form>
     <form method="post" action="/scan">
-      <button type="submit" class="secondary" {% if scan.running %}aria-busy="true" disabled{% endif %}>
-        {% if scan.running %}Scanning {{ scan.done }}/{{ scan.total }}…{% else %}Rescan library{% endif %}
-      </button>
+      <button type="submit" class="ghost icon-button" {% if scan.running %}aria-busy="true" disabled{% endif %}
+              title="{% if scan.running %}Scanning {{ scan.done }}/{{ scan.total }}…{% else %}Rescan library{% endif %}"
+              aria-label="Rescan library">{% if not scan.running %}{{ icon("refresh", 18) }}{% endif %}</button>
     </form>
     <details class="dropdown upload">
-      <summary role="button">Upload</summary>
+      <summary role="button" class="secondary">{{ icon("plus", 16) }}Add</summary>
       <form method="post" action="/upload" enctype="multipart/form-data" class="upload-form"
             onsubmit="this.querySelector('button').setAttribute('aria-busy','true')">
         <label>{% if settings.allow_uploads %}Archives (.wacz), e-books (.epub) or saved{% else %}Saved{% endif %} web pages
@@ -43,26 +86,8 @@
       </form>
     </details>
   </div>
-</section>
-
-{% if scan.errors and not scan.running %}
-<details class="scan-errors">
-  <summary>{{ scan.errors|length }} archive(s) had problems during the last scan</summary>
-  <ul>{% for e in scan.errors %}<li><code>{{ e }}</code></li>{% endfor %}</ul>
-</details>
-{% endif %}
-
-{% if status_counts.values()|sum or status %}
-<nav class="status-filter" aria-label="Reading lists">
-  <a href="/?{{ {'q': q, 'sort': sort}|urlencode }}" {% if not status %}aria-current="page"{% endif %}>All</a>
-  {% for key, label in statuses.items() %}{% if status_counts[key] or status == key %}
-  <a href="/?{{ {'q': q, 'sort': sort, 'status': key}|urlencode }}" {% if status == key %}aria-current="page"{% endif %}>{{ label }} <span>{{ status_counts[key] }}</span></a>
-  {% endif %}{% endfor %}
-  {% if status_counts.new or status == 'new' %}
-  <a href="/?{{ {'q': q, 'sort': sort, 'status': 'new'}|urlencode }}" class="has-new" {% if status == 'new' %}aria-current="page"{% endif %}>New chapters <span>{{ status_counts.new }}</span></a>
-  {% endif %}
-</nav>
-{% endif %}
+</div>
+{% if scan.running %}<p class="muted" aria-busy="true">Scanning the library: {{ scan.done }} of {{ scan.total }}…</p>{% endif %}
 
 {% if novels %}
 <div class="grid-novels">
@@ -72,15 +97,21 @@
       {% if new.get(novel.id) %}<span class="new-badge">{{ new[novel.id] }} new</span>{% endif %}</a>
     <div class="card-body">
       <a href="/novel/{{ novel.id }}" class="card-title">{{ novel.title }}</a>
-      {% if novel.authors %}<small class="muted">{{ novel.authors|join(', ') }}</small>{% endif %}
-      <small class="muted">{{ counts.get(novel.id, 0) }} chapters
-        {% if missing.get(novel.id) %}· <span class="warn" title="Gaps in chapter numbering">{{ missing[novel.id] }} missing</span>{% endif %}
-        {% if novel.import_error %}· <span class="warn">{{ novel.import_error }}</span>{% endif %}
-        {% if novel.reading_status and not status %}· {{ statuses[novel.reading_status] }}{% endif %}</small>
-      {% set p = progress.get(novel.id) %}
-      {% if p %}
-        <a href="/chapter/{{ p.id }}" class="continue">Continue: {{ p.title }}</a>
-        <small class="muted">{% if left.get(novel.id) %}{{ left[novel.id] }} chapter{{ 's' if left[novel.id] != 1 }} left{% else %}Caught up{% endif %}</small>
+      {% if novel.authors %}<small>{{ novel.authors|join(', ') }}</small>{% endif %}
+      {% set p = progress.get(novel.id) %}{% set total = counts.get(novel.id, 0) %}
+      {% if p %}{% set done = total - left.get(novel.id, 0) %}
+        <a href="/chapter/{{ p.id }}" class="progress-row" title="Continue: {{ p.title }}">
+          <span class="bar"><span style="width: {{ (100 * done / total)|round(1) if total else 0 }}%"></span></span>
+          {% if left.get(novel.id) %}{{ done }} / {{ total }}{% else %}Caught up{% endif %}</a>
+      {% endif %}
+      {% if not p or missing.get(novel.id) or novel.import_error or (novel.reading_status and not status) %}
+      <small class="card-meta">
+        {%- set bits = [] %}
+        {%- if novel.reading_status and not status %}{% set _ = bits.append(statuses[novel.reading_status]) %}{% endif %}
+        {%- if not p %}{% set _ = bits.append(total ~ ' chapters') %}{% endif %}
+        {{ bits|join(' · ') }}
+        {%- if missing.get(novel.id) %}{% if bits %} · {% endif %}<span class="warn" title="Gaps in chapter numbering">{{ missing[novel.id] }} missing</span>{% endif %}
+        {%- if novel.import_error %} · <span class="warn">{{ novel.import_error }}</span>{% endif %}</small>
       {% endif %}
     </div>
   </article>

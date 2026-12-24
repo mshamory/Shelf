@@ -9,9 +9,10 @@
 {% block body_class %}reader{% endblock %}
 {% block main_class %}reader-main{% endblock %}
 {% block header %}
+{%- from "_icons.html" import icon %}
 <header class="reader-bar">
   <nav class="reader-nav">
-    <a href="/novel/{{ novel.id }}" class="reader-back" title="Back to {{ novel.title }}">← <span>{{ novel.title }}</span></a>
+    <a href="/novel/{{ novel.id }}" class="reader-back" title="Back to {{ novel.title }}"><span class="icon-button" role="presentation">{{ icon("arrow-left", 18) }}</span><span>{{ novel.title }}</span></a>
     <select id="toc" aria-label="Jump to chapter">
       {% for c in toc %}
       {% if c.season_label and (loop.first or loop.previtem.season_label != c.season_label) %}{% if not loop.first %}</optgroup>{% endif %}<optgroup label="{{ c.season_label }}">{% endif %}
@@ -19,38 +20,46 @@
       {% if c.season_label and loop.last %}</optgroup>{% endif %}
       {% endfor %}
     </select>
-    <button type="button" id="listen" class="outline secondary small" aria-pressed="false" title="Read aloud" aria-label="Read aloud" hidden>
-      <svg class="listen-play" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9H4z" fill="currentColor"/><path d="M16 8.5a5 5 0 0 1 0 7M18.5 6a8.5 8.5 0 0 1 0 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
-      <svg class="listen-stop" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><rect x="6" y="5" width="4" height="14" rx="1" fill="currentColor"/><rect x="14" y="5" width="4" height="14" rx="1" fill="currentColor"/></svg>
-    </button>
-    <a href="/chapter/{{ chapter.id }}/text" id="edit-chapter" role="button" class="outline secondary small" title="Edit this chapter (E)" aria-label="Edit this chapter">
-      <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16v4z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M13.5 6.5l4 4" fill="none" stroke="currentColor" stroke-width="2"/></svg>
-    </a>
-    <button type="button" id="settings-toggle" class="outline secondary small" aria-expanded="false" aria-controls="settings" title="Reading settings">Aa</button>
+    <div class="reader-actions">
+      <button type="button" id="listen" class="icon-button" aria-pressed="false" title="Read aloud" aria-label="Read aloud" hidden>
+        <span class="listen-play">{{ icon("headphones", 18) }}</span><span class="listen-stop">{{ icon("pause", 18) }}</span>
+      </button>
+      <a href="/chapter/{{ chapter.id }}/text" id="edit-chapter" role="button" class="icon-button" title="Edit this chapter (E)" aria-label="Edit this chapter">{{ icon("pencil", 17) }}</a>
+      <button type="button" id="settings-toggle" class="icon-button" aria-expanded="false" aria-controls="settings" title="Reading settings">Aa</button>
+    </div>
   </nav>
   <form id="settings" class="reader-settings" hidden>
-    <label>Theme
-      <select name="theme"><option value="auto">Auto</option><option value="light">Light</option><option value="dark">Dark</option><option value="sepia">Sepia</option></select>
-    </label>
-    <label>Font
-      <select name="font"><option value="serif">Serif</option><option value="sans">Sans-serif</option></select>
-    </label>
-    <label>Size <input type="range" name="size" min="14" max="28" step="1"></label>
-    <label>Line height <input type="range" name="leading" min="1.3" max="2.2" step="0.1"></label>
-    <label>Width <input type="range" name="width" min="30" max="60" step="2"></label>
-    <label>Align
-      <select name="align"><option value="left">Left</option><option value="justify">Justify</option></select>
-    </label>
+    <p class="settings-title">Reading</p>
+    <fieldset class="themes"><legend hidden>Theme</legend>
+      <label><input type="radio" name="theme" value="auto"><span class="theme-auto">Auto</span></label>
+      <label><input type="radio" name="theme" value="light"><span class="theme-light">Light</span></label>
+      <label><input type="radio" name="theme" value="sepia"><span class="theme-sepia">Sepia</span></label>
+      <label><input type="radio" name="theme" value="dark"><span class="theme-dark">Dark</span></label>
+    </fieldset>
+    <fieldset class="segmented"><legend hidden>Font</legend>
+      <label><input type="radio" name="font" value="serif"><span style="font-family: var(--font-serif)">Serif</span></label>
+      <label><input type="radio" name="font" value="sans"><span>Sans</span></label>
+    </fieldset>
+    <label>Text size <input type="range" name="size" min="14" max="28" step="1"></label>
+    <label>Line spacing <input type="range" name="leading" min="1.3" max="2.2" step="0.1"></label>
+    <label>Page width <input type="range" name="width" min="30" max="60" step="2"></label>
+    <div class="setting">Align
+      <fieldset class="segmented"><legend hidden>Align</legend>
+        <label><input type="radio" name="align" value="left"><span>Left</span></label>
+        <label><input type="radio" name="align" value="justify"><span>Justify</span></label>
+      </fieldset>
+    </div>
+    <hr class="settings-divider">
     <label>Tap the edges
       <select name="tap"><option value="page">Turn the page</option><option value="chapter">Change chapter</option><option value="off">Do nothing</option></select>
+    </label>
+    <label>Glossary
+      <select name="gloss"><option value="all">Every mention</option><option value="first">First in each chapter</option><option value="off">Not marked</option></select>
     </label>
     <label data-speech hidden>Voice
       <select name="voice"><option value="">Browser default</option></select>
     </label>
     <label data-speech hidden>Reading speed <input type="range" name="rate" min="0.5" max="2.5" step="0.1"></label>
-    <label>Glossary
-      <select name="gloss"><option value="all">Every mention</option><option value="first">First in each chapter</option><option value="off">Not marked</option></select>
-    </label>
   </form>
   <p id="listen-note" class="listen-note" role="status" hidden></p>
   <div class="reader-progress" aria-hidden="true"><div id="progress-bar"></div></div>
@@ -92,15 +101,17 @@
   </ul>
 </div>
 {% endif %}
+{% set ns = namespace(prev=none, next=none) %}
+{% for c in toc %}{% if c.id == prev_id %}{% set ns.prev = c %}{% elif c.id == next_id %}{% set ns.next = c %}{% endif %}{% endfor %}
 <nav class="chapter-nav">
-  {% if prev_id %}<a role="button" class="secondary outline" href="/chapter/{{ prev_id }}" rel="prev">← Previous</a>{% else %}<span></span>{% endif %}
-  <a href="/novel/{{ novel.id }}">Contents</a>
-  {% if next_id %}<a role="button" href="/chapter/{{ next_id }}" rel="next">Next →</a>{% else %}<span class="muted">The end (for now)</span>{% endif %}
+  {% if prev_id %}<a href="/chapter/{{ prev_id }}" rel="prev"><small>Previous</small><strong>{{ (titles.get(ns.prev.url) or ns.prev.title) if ns.prev else '' }}</strong></a>{% endif %}
+  {% if next_id %}<a href="/chapter/{{ next_id }}" rel="next"><small>Next</small><strong>{{ (titles.get(ns.next.url) or ns.next.title) if ns.next else '' }}</strong></a>{% else %}<span class="the-end">The end (for now)</span>{% endif %}
+  <a href="/novel/{{ novel.id }}" class="chapter-contents">Contents</a>
 </nav>
 <div id="selection-actions" class="trim-fab" hidden>
   <button type="button" id="trim-selection" class="small">Trim…</button>
-  <button type="button" id="gloss-selection" class="small secondary">Glossary…</button>
-  {% if settings.definitions %}<button type="button" id="define-selection" class="small secondary" hidden>Define</button>{% endif %}
+  <button type="button" id="gloss-selection" class="small ghost">Glossary…</button>
+  {% if settings.definitions %}<button type="button" id="define-selection" class="small ghost" hidden>Define</button>{% endif %}
 </div>
 <div id="gloss-pop" class="gloss-pop" role="tooltip" hidden></div>
 <script id="glossary-data" type="application/json">{{ glossary|tojson }}</script>

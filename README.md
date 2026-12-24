@@ -530,6 +530,6 @@ uv run ruff check src tests
 - [nh3](https://github.com/messense/nh3): HTML sanitising
 - [selectolax](https://github.com/rushter/selectolax): HTML parsing for NovelUpdates pages
 - [httpx](https://www.python-httpx.org): HTTP client
-- [Pico CSS](https://picocss.com): styling
+- [Inter](https://rsms.me/inter/) and [Noto Serif](https://fonts.google.com/noto/specimen/Noto+Serif): typefaces, under the SIL Open Font License
 - [pydantic-settings](https://docs.pydantic.dev/latest/concepts/pydantic_settings/):
   configuration

@@ -378,7 +378,7 @@ def test_captures_numbered_by_shared_title_pattern(client):  # noqa: F811
             "Chapter 1: Stop 1", "Side Story: A Day Off")})
     html = client.get(f"/novel/{nid}?hidden=1").text
     assert "Side stories" in html and 'value="none"' in html
-    ch = re.search(r'id="ch-(\d+)"[^>]*>\s*<a href="/chapter/\d+">Side Story', html).group(1)
+    ch = re.search(r'id="ch-(\d+)"[^>]*>\s*<span class="num">[^<]*</span>\s*<a href="/chapter/\d+">Side Story', html).group(1)
     client.post(f"/chapter/{ch}/edit", data={"title": "", "number": "14.5", "season": "none"})
     html = client.get(f"/novel/{nid}?hidden=1").text
     assert "Side stories" not in html

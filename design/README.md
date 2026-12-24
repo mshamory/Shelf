@@ -50,10 +50,9 @@ library of invented novels. [`previews/`](previews) has an image of each screen.
 
 ## Building it
 
-The templates use Pico CSS. The colours and spacing map onto Pico's variables
-(`--pico-background-color`, `--pico-primary`, …) in `shelf.css`. The components that Pico
-doesn't have are the tabs, the cards with progress, the chapter rows and the settings
-panel. If Pico's defaults keep getting in the way, it may be simpler to drop it for a
-small stylesheet of our own. Inter and Noto Serif would be served from `static/` (both are
-under the SIL Open Font License), so the app still needs no outside requests and works
-offline.
+The design is built in `src/shelf/static/shelf.css`, a small stylesheet of Shelf's own that
+replaced Pico CSS. The colours are custom properties at the top, with dark and sepia sets
+alongside the light one. Inter and Noto Serif are served from `static/vendor/fonts/` (both
+are under the SIL Open Font License), so the app still needs no outside requests and works
+offline. The icons are inline SVG from `templates/_icons.html`. Shelf has no settings page,
+so the phone tab bar has three tabs: Library, Search and Offline.

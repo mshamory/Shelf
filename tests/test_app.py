@@ -181,13 +181,13 @@ def test_edit_chapter_title_and_number(client):
         import_wacz(session, path, force=True)
     page = client.get("/novel/1").text
     assert "My Title" in page
-    titles = re.findall(r'<li id="ch-\d+"[^>]*>\s*<a href="/chapter/\d+">([^<]*)</a>', page)
+    titles = re.findall(r'<li id="ch-\d+"[^>]*>\s*<span class="num">[^<]*</span>\s*<a href="/chapter/\d+">([^<]*)</a>', page)
     assert titles[-1] == "My Title" and titles[1].startswith("Chapter 3")
 
     # Reset restores what was detected.
     new_id = int(re.findall(r'<li id="ch-(\d+)"', page)[-1])
     client.post(f"/chapter/{new_id}/edit", data={"reset": "1"})
-    titles = re.findall(r'<li id="ch-\d+"[^>]*>\s*<a href="/chapter/\d+">([^<]*)</a>',
+    titles = re.findall(r'<li id="ch-\d+"[^>]*>\s*<span class="num">[^<]*</span>\s*<a href="/chapter/\d+">([^<]*)</a>',
                         client.get("/novel/1").text)
     assert titles[1:3] == ["Chapter 3", "Chapter 2"] and "My Title" not in titles
 

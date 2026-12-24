@@ -48,7 +48,7 @@ def test_counts_follow_the_text(client):  # noqa: F811
     reader = client.get(f"/chapter/{cid}").text
     assert re.search(r'title="[\d,]+ words">12 min</span>', reader)
     novel = client.get(f"/novel/{nid}").text
-    assert ">12 min</small>" in novel and "· about 12 min)" in novel
+    assert ">12 min</small>" in novel and "<dt>Length</dt><dd>about 12 min</dd>" in novel
 
     # Edited: recounted. Restored: back to what it was.
     r = client.post(f"/chapter/{cid}/text", data={"html": "<p>Just a few words now.</p>"})
