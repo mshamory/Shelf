@@ -392,11 +392,21 @@ async function compareHere() {
   } catch {
     return; // the menu shows what's wrong with the connection
   }
-  if (tabId != null) await showBadge(tabId, badge);
+  // The button is marked only with "Show on this button…" on, so it doesn't look as if it
+  // works only after a click.
+  const marking = (await connection()).badge && (await api.permissions.contains(ALL_SITES));
+  if (tabId != null && marking) await showBadge(tabId, badge);
   box.hidden = !badge;
   if (!badge) return;
   box.className = "in-shelf " + badge.state;
   box.textContent = badge.title.replace(/^In Shelf: /, "Already in Shelf: ");
+  if (!marking) {
+    const hint = document.createElement("span");
+    hint.className = "muted small";
+    hint.textContent = " To see this on the button as pages load, turn on “Show on this button" +
+      " whether pages are in Shelf” in Settings.";
+    box.append(hint);
+  }
 }
 
 $("toggle-settings").addEventListener("click", () => showSettings($("settings").hidden));
