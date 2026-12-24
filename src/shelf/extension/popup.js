@@ -343,12 +343,30 @@ async function showChapter(novels, quick) {
   }
 }
 
+// Send without asking when sure: opened with the shortcut (see background.js), or always
+// with "Send right away" on (the Android extension, which has no shortcuts).
 async function openedQuick() {
+  if (sessionStorage.getItem("settingsSaved")) {
+    sessionStorage.removeItem("settingsSaved");
+    return false;
+  }
+  if ((await connection()).autoSend) return true;
   try {
     return (await api.runtime.sendMessage({ type: "take-quick" }))?.quick === true;
   } catch {
-    return false;
+    return false; // no background script (Android)
   }
+}
+
+// The tab being read. On Android the popup can open as a tab of its own, so the current
+// window's active tab may be the popup itself: then it's the tab used last before it.
+async function readingTab() {
+  let own = null; // set only when the popup is a tab
+  try { own = await api.tabs.getCurrent(); } catch { /* not a tab */ }
+  const [tab] = await api.tabs.query({ active: true, currentWindow: true });
+  if (!own || tab?.id !== own.id) return tab;
+  const others = (await api.tabs.query({})).filter((t) => t.id !== own.id);
+  return others.sort((a, b) => (b.lastAccessed || 0) - (a.lastAccessed || 0))[0] || tab;
 }
 
 // -- settings -----------------------------------------------------------------
@@ -358,7 +376,12 @@ async function showSettings(show) {
   if (show) await fillSettings();
 }
 
-initSettings(() => location.reload());
+// Saved: start again with the new settings, but don't send the page just because the menu
+// reopened (with "Send right away" on).
+initSettings(() => {
+  sessionStorage.setItem("settingsSaved", "1");
+  location.reload();
+});
 
 // Whether Shelf already has this page, and if its text has changed since: shown here, and
 // on the toolbar button for this tab.
@@ -378,7 +401,7 @@ async function compareHere() {
   if (!badge) return;
   box.className = "in-shelf " + badge.state;
   box.textContent = badge.title.replace(/^In Shelf: /, "Already in Shelf: ");
-  if (!marking) {
+  if (!marking && $("badge")) {
     const hint = document.createElement("span");
     hint.className = "muted small";
     hint.textContent = " To see this on the button as pages load, turn on “Show on the" +
@@ -391,7 +414,7 @@ $("toggle-settings").addEventListener("click", () => showSettings($("settings").
 
 async function main() {
   ({ server, password } = await api.storage.local.get({ server: DEFAULT_SERVER, password: "" }));
-  const [tab] = await api.tabs.query({ active: true, currentWindow: true });
+  const tab = await readingTab();
   tabId = tab?.id;
   $("page-title").textContent = tab?.title || "";
   try {

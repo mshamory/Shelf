@@ -1731,16 +1731,20 @@ def archive_image(session: SessionDep, novel_id: int, url: str):
 @app.get("/extension.zip")
 def extension_zip():
     """The browser extension, zipped (load it unpacked, or install the zip in Firefox)."""
-    import io
-    import zipfile
+    return _extension_response("desktop")
 
+
+@app.get("/extension-android.zip")
+def extension_android_zip():
+    """The extension for Firefox on Android (see extensions.py)."""
+    return _extension_response("android")
+
+
+def _extension_response(kind: str):
     from fastapi.responses import Response
 
-    root = HERE / "extension"
-    buf = io.BytesIO()
-    with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
-        for path in sorted(root.rglob("*")):
-            if path.is_file():
-                z.write(path, path.relative_to(root))
-    return Response(buf.getvalue(), media_type="application/zip",
-                    headers={"Content-Disposition": 'attachment; filename="shelf-capture.zip"'})
+    from . import extensions
+
+    name = extensions.NAMES[kind]
+    return Response(extensions.zip_bytes(kind), media_type="application/zip",
+                    headers={"Content-Disposition": f'attachment; filename="{name}.zip"'})

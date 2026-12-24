@@ -9,7 +9,8 @@ const DEFAULT_SERVER = "http://localhost:8000";
 const ALL_SITES = { origins: ["<all_urls>"] };
 
 async function connection() {
-  return shelfApi.storage.local.get({ server: DEFAULT_SERVER, password: "", badge: false });
+  return shelfApi.storage.local.get({ server: DEFAULT_SERVER, password: "", badge: false,
+    autoSend: false });
 }
 
 function authHeaders(password) {

@@ -10,7 +10,7 @@ import gzip
 import hashlib
 import re
 from dataclasses import dataclass
-from urllib.parse import urlsplit
+from urllib.parse import urlsplit, urlunsplit
 
 from selectolax.lexbor import LexborHTMLParser as HTMLParser
 from sqlmodel import Session, select
@@ -158,13 +158,37 @@ def _fit_range(ec: ExtractedChapter, existing: list[Chapter]) -> None:
         ec.number, ec.number_end, ec.range_kind = span.number, span.end, span.range_kind
 
 
+# A site's phone version is the same site: m.example.com, mobile.example.com, www.example.com
+# and example.com all serve the same chapters, so a chapter read on a phone replaces the one
+# captured on a computer, and is known to be in Shelf.
+_SAME_SITE_PREFIXES = ("www.", "m.", "mobile.")
+
+
+def site_host(host: str | None) -> str:
+    host = (host or "").lower()
+    for prefix in _SAME_SITE_PREFIXES:
+        if host.startswith(prefix) and host.count(".") >= 2:
+            return host[len(prefix):]
+    return host
+
+
+def _capture_key(url: str) -> str:
+    """_url_key, with the host as site_host has it."""
+    key = _url_key(url)
+    parts = urlsplit(key)
+    if not parts.hostname:
+        return key
+    netloc = site_host(parts.hostname) + (f":{parts.port}" if parts.port else "")
+    return urlunsplit(parts._replace(netloc=netloc))
+
+
 def find_target(chapters: list[Chapter], url: str, number: float | None,
                 season: int | None, number_end: float | None = None) -> Chapter | None:
     """The existing chapter a capture replaces: same URL, else a chapter with one of its
     numbers in the same season."""
-    key = _url_key(url)
+    key = _capture_key(url)
     for c in chapters:
-        if _url_key(c.url) == key:
+        if _capture_key(c.url) == key:
             return c
     for c in chapters:
         if (c.season or 0) == (season or 0) and same_chapter(number, number_end, c.number,
@@ -225,7 +249,7 @@ def add_chapter(session: Session, novel: Novel, url: str, html: str, title: str 
     else:
         ch = target
     replaced_title = target.title if target is not None else ""
-    other_page = target is not None and _url_key(target.url) != _url_key(ec.url)
+    other_page = target is not None and _capture_key(target.url) != _capture_key(ec.url)
     if dry_run:
         preview = Chapter(novel_id=novel.id, position=0, number=ec.number,
                           number_end=ec.number_end, season=season,
@@ -304,7 +328,7 @@ def match_score(page_url: str, chapter_urls: list[str]) -> int:
     best = 0
     for u in chapter_urls:
         other = urlsplit(u)
-        if other.hostname != page.hostname:
+        if site_host(other.hostname) != site_host(page.hostname):
             continue
         parts = [p for p in other.path.split("/") if p]
         shared = 1
@@ -404,7 +428,7 @@ def refresh_captures(session: Session, novel: Novel) -> int:
 
 def chapters_at(session: Session, url: str) -> list[Chapter]:
     """The chapters captured or imported from this page, in any novel."""
-    host = urlsplit(url).hostname or ""
+    host = site_host(urlsplit(url).hostname)
     if not host:
         return []
     key = _page_key(url)
@@ -416,7 +440,7 @@ def _page_key(url: str) -> str:
     """_url_key without a #fragment, which only points somewhere on the page, unless it
     is a route a script reads (``#/chapter/5``, ``#!chapter-5``)."""
     base, _, fragment = url.partition("#")
-    return _url_key(url if fragment[:1] in ("/", "!") else base)
+    return _capture_key(url if fragment[:1] in ("/", "!") else base)
 
 
 def _flat(html: str) -> str:

@@ -189,6 +189,39 @@ and Brave, or *Preferences* on its page in `about:addons` in Firefox. The defaul
 is `http://localhost:8000`. If Shelf has a password, enter it there too. If your browser refuses a plain-HTTP address on your network,
 serve Shelf over HTTPS through a reverse proxy.
 
+#### On a phone: Firefox for Android
+
+**Shelf Capture for Android** saves the chapter you're reading on your phone. It works like
+the desktop extension and uses the same scripts. It has no keyboard shortcuts or toolbar
+badge, because Android has neither. Open it from Firefox's menu (**⋮** → *Extensions* →
+*Shelf Capture for Android*). It shows whether the page is already in Shelf, preselects the
+novel, previews the chapter and sends it.
+
+Under *Settings*, **Send right away when Shelf is sure** does what Alt+Shift+D does on a
+computer: opening the extension sends the chapter at once when Shelf can tell the novel and
+the chapter number, then closes. When it can't tell, the menu opens as usual. With it on,
+saving a chapter while reading takes two taps.
+
+Many sites have a phone version on another address, such as `m.example.com` for
+`www.example.com`. Shelf counts `www.`, `m.` and `mobile.` addresses as one site, so a
+chapter read on the phone finds its novel, and it replaces the copy captured on a computer
+instead of being added again.
+
+Download it from *Extension for Android* at the bottom of any Shelf page
+(`/extension-android.zip`), or from a release (`shelf-capture-android-v….zip`). Firefox for
+Android installs only signed add-ons from a file:
+
+1. Sign the zip as an unlisted add-on: upload it at
+   [addons.mozilla.org/developers](https://addons.mozilla.org/developers/) and choose *On
+   your own*, or run `web-ext sign --channel unlisted`. Mozilla checks it and returns an
+   `.xpi`; it isn't listed publicly.
+2. Copy the `.xpi` to the phone. In Firefox, open *Settings* → *About Firefox* and tap the
+   Firefox logo five times. Then go back to *Settings* and choose *Install add-on from file*.
+
+To try it without signing, connect the phone with USB debugging on and run
+`web-ext run -t firefox-android --adb-device <device> --firefox-apk org.mozilla.firefox` in
+the unzipped folder. This installs it until Firefox restarts.
+
 ### Saved web pages
 
 Pages saved from the browser (Ctrl+S) can be uploaded as chapters, one file per page, as
@@ -357,7 +390,7 @@ git tag v0.3.0 && git push origin v0.3.0
 
 The tag publishes the image as `0.3.0`, `0.3` and `latest` (and `0` from 1.0 on), and creates
 a GitHub release with generated notes, the wheel, the source archive and the browser
-extension. A tag with a suffix, like `v0.3.0-rc1`, is marked as a pre-release.
+extensions (desktop and Android). A tag with a suffix, like `v0.3.0-rc1`, is marked as a pre-release.
 
 Only a release shows its plain number (in the footer, `/healthz` and the browser
 extension). Anything else shows the commit it was built from, like `0.2.0+g359f7ea`, with

@@ -1,7 +1,7 @@
 name: Release
 
 # Push a tag like v0.3.0 (matching the version in pyproject.toml and src/shelf/__init__.py)
-# to publish a GitHub release with the wheel, source archive and browser extension.
+# to publish a GitHub release with the wheel, source archive and browser extensions.
 # The container image for the tag is published by docker.yml.
 on:
   push:
@@ -33,8 +33,12 @@ jobs:
         env:  # recorded in the package, so it shows as the release (see hatch_build.py)
           SHELF_BUILD_COMMIT: ${{ github.sha }}
           SHELF_BUILD_TAG: ${{ github.ref_name }}
-      - name: Package the browser extension
-        run: cd src/shelf/extension && zip -qr "$GITHUB_WORKSPACE/dist/shelf-capture-${GITHUB_REF_NAME}.zip" . -x '*/__pycache__/*'
+      - name: Package the browser extensions
+        run: |
+          for kind in desktop android; do
+            name=$([ $kind = desktop ] && echo shelf-capture || echo shelf-capture-android)
+            uv run --no-dev python -m shelf.extensions $kind "dist/$name-${GITHUB_REF_NAME}.zip"
+          done
       - name: Create the release
         env:
           GH_TOKEN: ${{ github.token }}

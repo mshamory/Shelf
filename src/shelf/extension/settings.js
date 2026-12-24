@@ -1,14 +1,18 @@
 "use strict";
 // The settings form, in the popup and on the extension's options page (its details page).
+// The Android extension has "Send right away" (#auto-send) where this one has the badge.
 /* exported fillSettings, initSettings */
 
 const settingsEl = (id) => document.getElementById(id);
 
 async function fillSettings() {
-  const { server, password, badge } = await connection();
+  const { server, password, badge, autoSend } = await connection();
   settingsEl("server").value = server;
   settingsEl("password").value = password;
-  settingsEl("badge").checked = badge && await shelfApi.permissions.contains(ALL_SITES);
+  if (settingsEl("badge")) {
+    settingsEl("badge").checked = badge && await shelfApi.permissions.contains(ALL_SITES);
+  }
+  if (settingsEl("auto-send")) settingsEl("auto-send").checked = autoSend;
 }
 
 // onSaved runs once the address and password have been saved and Shelf answered.
@@ -22,14 +26,18 @@ function initSettings(onSaved) {
   // pages only once the access is granted.)
   settingsEl("settings").addEventListener("submit", async (e) => {
     e.preventDefault();
-    const badge = settingsEl("badge").checked;
+    const badge = settingsEl("badge")?.checked ?? false;
     const asked = badge ? shelfApi.permissions.request(ALL_SITES) : null;
     const conn = {
       server: settingsEl("server").value.trim().replace(/\/+$/, "") || DEFAULT_SERVER,
       password: settingsEl("password").value,
     };
-    await shelfApi.storage.local.set({ ...conn, badge });
-    if (!badge) await shelfApi.permissions.remove(ALL_SITES).catch(() => {});
+    const extra = settingsEl("auto-send") ? { autoSend: settingsEl("auto-send").checked } : {};
+    await shelfApi.storage.local.set({ ...conn, badge, ...extra });
+    if (!badge) {
+      // (Android has no badge, and never asks for the access.)
+      if (settingsEl("badge")) await shelfApi.permissions.remove(ALL_SITES).catch(() => {});
+    }
     else if (!(await asked.catch(() => false))) {
       settingsEl("badge").checked = false;
       await shelfApi.storage.local.set({ badge: false });
@@ -49,7 +57,7 @@ function initSettings(onSaved) {
 
   // Saved elsewhere (the popup, or this page in another tab): show it here too.
   shelfApi.storage.onChanged.addListener(async (change, area) => {
-    if (area !== "local" || !("badge" in change)) return;
+    if (area !== "local" || !("badge" in change) || !settingsEl("badge")) return;
     settingsEl("badge").checked = change.badge.newValue
       && await shelfApi.permissions.contains(ALL_SITES);
   });

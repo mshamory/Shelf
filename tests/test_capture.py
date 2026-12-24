@@ -103,6 +103,14 @@ def test_cors_allows_extension_origins(client):  # noqa: F811
     assert "access-control-allow-origin" not in r.headers
 
 
+def shelf_dir():
+    from pathlib import Path
+
+    import shelf
+
+    return Path(shelf.__file__).parent
+
+
 def test_extension_zip(client):  # noqa: F811
     import io
     import json
@@ -112,6 +120,21 @@ def test_extension_zip(client):  # noqa: F811
     assert {"manifest.json", "popup.html", "popup.js", "capture.js", "background.js"} <= set(
         z.namelist())
     assert json.loads(z.read("manifest.json"))["manifest_version"] == 3
+
+    # For Firefox on Android: the same scripts, its own manifest and pages, and nothing that
+    # needs shortcuts or the toolbar badge.
+    r = client.get("/extension-android.zip")
+    assert 'filename="shelf-capture-android.zip"' in r.headers["content-disposition"]
+    z = zipfile.ZipFile(io.BytesIO(r.content))
+    names = set(z.namelist())
+    assert {"manifest.json", "popup.html", "popup.js", "capture.js", "android.css"} <= names
+    assert "background.js" not in names
+    manifest = json.loads(z.read("manifest.json"))
+    assert "gecko_android" in manifest["browser_specific_settings"]
+    assert not {"commands", "background", "optional_host_permissions"} & manifest.keys()
+    popup = z.read("popup.html").decode()
+    assert 'id="auto-send"' in popup and 'id="badge"' not in popup
+    assert z.read("popup.js") == (shelf_dir() / "extension" / "popup.js").read_bytes()
 
 
 def test_header_metadata_and_author_card_are_trimmed(client):  # noqa: F811
@@ -410,3 +433,29 @@ def test_is_this_page_in_shelf(client):  # noqa: F811
     cid = same[0]["id"]
     client.post(f"/chapter/{cid}/text", data={"html": "<p>My own words.</p>"})
     assert compare(page(2))[0]["same"] is True
+
+
+def test_phone_versions_of_a_site_are_the_same_site(client):  # noqa: F811
+    from shelf.capture import match_score, site_host
+
+    assert site_host("m.example.com") == site_host("www.example.com") == "example.com"
+    assert site_host("mobile.example.com") == "example.com" and site_host("m.co") == "m.co"
+    assert site_host("chapters.example.com") == "chapters.example.com"
+    assert match_score("https://m.example.com/night-train/chapter-2",
+                       ["https://www.example.com/night-train/chapter-1"]) == 2
+
+    nid = client.post("/api/novels", json={"title": "Night Train"}).json()["novel"]["id"]
+    desktop = "https://www.example.com/night-train/chapter-2"
+    client.post(f"/api/novels/{nid}/chapters", json={"url": desktop, "html": page(2)})
+    phone = "https://m.example.com/night-train/chapter-2"
+    # The novel is known from the phone site, and the page is in Shelf.
+    r = client.get("/api/novels", params={"url": "https://m.example.com/night-train/chapter-3",
+                                          "title": "Chapter 3"}).json()
+    assert r["identified"] == nid
+    assert len(client.get("/api/captures", params={"url": phone}).json()["chapters"]) == 1
+    # Sent from the phone, it replaces the capture rather than adding a chapter.
+    r = client.post(f"/api/novels/{nid}/chapters",
+                    json={"url": phone, "html": page(2, extra="<p>An edit.</p>")}).json()
+    assert r["action"] == "updated" and not r.get("other_page")
+    (novel,) = client.get("/api/novels").json()["novels"]
+    assert novel["id"] == nid and novel["chapters"] == 1
