@@ -187,6 +187,9 @@ dialog::backdrop { background: rgb(12 10 9 / .45); backdrop-filter: blur(2px); }
 dialog > article { margin: 0; box-shadow: var(--shadow-lg); }
 .dialog-actions { display: flex; justify-content: flex-end; gap: .5rem; }
 .dialog-actions button { margin: 0; }
+.dialog-actions .gloss-page-link { margin-right: auto; align-self: center; font-size: .8125rem; }
+.segmented.gloss-mode { margin: 0 0 1rem; }
+#gloss-alias-form > small { display: block; margin-bottom: 1rem; }
 
 table { width: 100%; border-collapse: collapse; font-size: .9rem; }
 th { padding: .5rem .75rem; font-size: .75rem; font-weight: 500; letter-spacing: .04em; text-transform: uppercase;

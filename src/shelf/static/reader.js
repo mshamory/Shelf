@@ -146,10 +146,9 @@
     dialog.showModal();
   });
   document.getElementById("gloss-selection").addEventListener("click", () => {
-    glossDialog.querySelector('[name="term"]').value = selectedText().slice(0, 200);
+    const text = selectedText().slice(0, 200);
     fab.hidden = true;
-    glossDialog.showModal();
-    glossDialog.querySelector('[name="description"]').focus();
+    openGlossDialog(text, { guess: true });
   });
   const defineButton = document.getElementById("define-selection");
   defineButton?.addEventListener("click", () => {
@@ -159,7 +158,60 @@
     if (text) showDefinition(text, rect);
   });
   document.getElementById("trim-cancel").addEventListener("click", () => dialog.close());
-  document.getElementById("gloss-cancel").addEventListener("click", () => glossDialog.close());
+  for (const b of document.querySelectorAll("dialog [data-close]")) {
+    b.addEventListener("click", () => b.closest("dialog").close());
+  }
+
+  // Add the selection as a new term, or as another name for one already in the glossary.
+  const termForm = document.getElementById("gloss-term-form");
+  const aliasForm = document.getElementById("gloss-alias-form");
+  const setMode = (mode) => {
+    const radio = glossDialog.querySelector(`[name="gloss-mode"][value="${mode}"]`);
+    if (radio) radio.checked = true;
+    termForm.hidden = mode === "alias";
+    if (aliasForm) aliasForm.hidden = mode !== "alias";
+  };
+  glossDialog.addEventListener("change", (e) => { if (e.target.name === "gloss-mode") setMode(e.target.value); });
+  aliasForm?.addEventListener("submit", () => {
+    aliasForm.action = `/glossary/${aliasForm.elements.term_id.value}/alias`;
+  });
+  // The term a name most likely belongs to: one sharing a word with it ("Ashdown", "Mira Ashdown").
+  function likelyTerm(text) {
+    const words = (t) => t.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter((w) => w.length > 1);
+    const mine = new Set(words(text));
+    if (!aliasForm || !mine.size) return null;
+    const options = [...aliasForm.elements.term_id.options];
+    if (options.some((o) => o.text.toLowerCase() === text.toLowerCase())) return null; // already a term
+    return options.find((o) => words(o.text).some((w) => mine.has(w))) || null;
+  }
+  function openGlossDialog(text, { guess = false, description = "" } = {}) {
+    termForm.elements.term.value = text;
+    termForm.elements.description.value = description;
+    const match = guess ? likelyTerm(text) : null;
+    if (aliasForm) {
+      aliasForm.elements.alias.value = text;
+      if (match) aliasForm.elements.term_id.value = match.value;
+    }
+    setMode(match ? "alias" : "term");
+    glossDialog.showModal();
+    (match ? aliasForm.querySelector("[type=submit]") : termForm.elements.description).focus();
+  }
+
+  // Edit a term without leaving the chapter.
+  const editDialog = document.getElementById("gloss-edit-dialog");
+  function openEditDialog(id) {
+    const entry = glossary[id];
+    const f = editDialog.querySelector("form");
+    f.action = `/glossary/${id}/edit`;
+    f.elements.term.value = entry.term;
+    f.elements.category.value = entry.category || "";
+    f.elements.aliases.value = (entry.aliases || []).join("\n");
+    f.elements.description.value = entry.description || "";
+    f.elements.ignore_case.checked = !!entry.ignore_case;
+    editDialog.querySelector(".gloss-page-link").href = `/novel/${article.dataset.novelId}/glossary#term-${id}`;
+    editDialog.showModal();
+    f.elements.description.focus();
+  }
 
   // ---- glossary ------------------------------------------------------------------
   // Terms are marked by the server; hovering, focusing or tapping one shows what it is.
@@ -199,10 +251,12 @@
     const desc = document.createElement("p");
     desc.textContent = entry.description || "No description yet.";
     if (!entry.description) desc.className = "muted";
-    const edit = document.createElement("a");
-    edit.href = `/novel/${article.dataset.novelId}/glossary#term-${el.dataset.gloss}`;
+    const edit = document.createElement("button");
+    edit.type = "button";
     edit.textContent = "Edit";
-    edit.className = "gloss-edit";
+    edit.className = "gloss-edit link-button";
+    const id = el.dataset.gloss;
+    edit.addEventListener("click", () => { hideGloss(); openEditDialog(id); });
     pop.append(desc, edit);
     placePop(el.getBoundingClientRect());
     shownFor = el;
@@ -264,9 +318,7 @@
     add.type = "button";
     add.addEventListener("click", () => {
       hideGloss();
-      glossDialog.querySelector('[name="term"]').value = word.slice(0, 200);
-      glossDialog.querySelector('[name="description"]').value = data.entries[0]?.senses[0]?.text || "";
-      glossDialog.showModal();
+      openGlossDialog(word.slice(0, 200), { description: data.entries[0]?.senses[0]?.text || "" });
     });
     foot.append(more, " · ", add);
     nodes.push(foot);

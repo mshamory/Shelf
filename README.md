@@ -112,7 +112,8 @@ These show a demo library of invented novels.
   reader wherever they appear; hover, tap or Tab to one to see what it is. A term matches
   its name as a whole word and any aliases, one per line, where `/…/` is a regular
   expression (`/Spirit Stones?/`). Select a name in the reader and press **Glossary…** to
-  add it. The reader's **Aa** settings mark every mention, only the first in each chapter,
+  add it as a term, or as another name for one; **Edit** in a term's pop-up changes it
+  without leaving the chapter. The reader's **Aa** settings mark every mention, only the first in each chapter,
   or none. Exported EPUBs end with the glossary, each term's first mention in a chapter
   linked to it.
 - **Library**: covers, filter by title/author/genre/tag, "continue reading" links, full-text

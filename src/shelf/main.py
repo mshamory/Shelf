@@ -831,7 +831,8 @@ def reader(request: Request, session: SessionDep, chapter_id: int, original: boo
     content, found = mark_terms(content, compile_terms(terms))
     by_id = {t.id: t for t in terms}
     glossary = {t: {"term": by_id[t].term, "category": by_id[t].category,
-                    "description": by_id[t].description} for t in found}
+                    "description": by_id[t].description, "aliases": by_id[t].aliases,
+                    "ignore_case": by_id[t].ignore_case} for t in found}
     # Warn when the next chapter skips numbers (e.g. 128 -> 130), and list chapters known
     # to exist after the last one.
     gaps_ahead = []
@@ -851,6 +852,7 @@ def reader(request: Request, session: SessionDep, chapter_id: int, original: boo
          "titles": translate.kept_titles(session, novel.id) if translated_by else {},
          "translate_param": translate_,
          "glossary": glossary, "has_glossary": bool(terms),
+         "glossary_names": [(t.id, t.term) for t in terms],
          "has_rules": bool(rules),
          "versions": version_counts(session, novel.id).get(ch.id, 0)},
     )
@@ -1065,17 +1067,41 @@ def glossary_add(session: SessionDep, novel_id: int, term: Annotated[str, Form()
 def glossary_edit(session: SessionDep, term_id: int, term: Annotated[str, Form()],
                   category: Annotated[str, Form()] = "", aliases: Annotated[str, Form()] = "",
                   description: Annotated[str, Form()] = "",
-                  ignore_case: Annotated[bool, Form()] = False):
+                  ignore_case: Annotated[bool, Form()] = False,
+                  next: Annotated[str, Form()] = ""):
     t = session.get(GlossaryTerm, term_id)
     if t is None:
         raise HTTPException(404)
-    back = f"/novel/{t.novel_id}/glossary#term-{t.id}"
+    back = safe_next(next, f"/novel/{t.novel_id}/glossary#term-{t.id}")
     try:
         msg = _save_term(session, t, term, category, aliases, description, ignore_case)
     except InvalidTerm as e:
         session.rollback()
         return flash_redirect(back, str(e), error=True)
     return flash_redirect(back, msg)
+
+
+@app.post("/glossary/{term_id}/alias")
+def glossary_alias(session: SessionDep, term_id: int, alias: Annotated[str, Form()],
+                   next: Annotated[str, Form()] = ""):
+    """Add another way a term is written, such as a name selected in the reader."""
+    t = session.get(GlossaryTerm, term_id)
+    if t is None:
+        raise HTTPException(404)
+    back = safe_next(next, f"/novel/{t.novel_id}/glossary#term-{t.id}")
+    alias = re.sub(r"\s+", " ", alias).strip()[:200]
+    if not alias:
+        return flash_redirect(back, "Nothing to add: the name is empty", error=True)
+    if alias.casefold() in {n.casefold() for n in [t.term, *t.aliases]}:
+        return flash_redirect(back, f"“{t.term}” already has the name “{alias}”", error=True)
+    try:
+        msg = _save_term(session, t, t.term, t.category, "\n".join([*t.aliases, alias]),
+                         t.description, t.ignore_case)
+    except InvalidTerm as e:
+        session.rollback()
+        return flash_redirect(back, str(e), error=True)
+    # "“Old Wen” saved; it appears in 3 chapters" -> "“Wen” added to “Old Wen”; it appears ..."
+    return flash_redirect(back, f"“{alias}” added to “{t.term}”;" + msg.partition(";")[2])
 
 
 @app.post("/glossary/{term_id}/delete")
