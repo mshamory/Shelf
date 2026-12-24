@@ -1,5 +1,8 @@
 {% extends "base.html" %}
 {% block title %}{{ novel.title }} · Shelf{% endblock %}
+{% block scripts %}
+<script src="{{ asset('offline.js') }}" defer></script>
+{% endblock %}
 {% block content %}
 <section class="novel-head">
   <div class="novel-cover">{% include "_cover.html" %}</div>
@@ -122,6 +125,22 @@
         <a href="/novel/{{ novel.id }}?hidden=1" title="Hide pages that aren't chapters">Edit list</a>
         <a href="/novel/{{ novel.id }}/trim" title="Remove watermarks and translator notes">Trim text</a>
         <a href="/novel/{{ novel.id }}/glossary" title="Names, places and terms, explained where they appear">Glossary</a>
+      {% endif %}
+      {% if chapters %}
+      <details class="dropdown upload offline-save" data-offline-novel="{{ novel.id }}" hidden>
+        <summary class="outline secondary small" role="button">Save offline</summary>
+        <form class="upload-form">
+          <label>Keep on this device {% include "_offline_ahead.html" %}</label>
+          <small class="muted">The next chapters count from your place, and move on as you read.
+            <a href="/offline">Everything saved offline</a></small>
+          <p class="offline-status muted" role="status" hidden></p>
+          <div class="offline-buttons">
+            <button type="submit" class="small">Save</button>
+            <button type="button" class="small secondary outline" data-offline="update" hidden>Update</button>
+            <button type="button" class="small secondary outline" data-offline="remove" hidden>Remove</button>
+          </div>
+        </form>
+      </details>
       {% endif %}
       <details class="dropdown upload">
         <summary class="outline secondary small" role="button">Add saved pages</summary>

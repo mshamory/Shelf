@@ -73,3 +73,29 @@ def test_reader_reads_aloud(client):  # noqa: F811
     assert 'id="listen-note"' in page
     script = client.get("/static/reader.js").text
     assert "speechSynthesis" in script and 'voice: "", rate: 1' in script
+
+
+def test_what_to_save_offline(client):  # noqa: F811
+    from shelf.config import settings
+    from shelf.library import scan_library
+
+    build_wacz(settings.library_dir / "night-train.wacz")
+    scan_library()
+    _, ids = novel_state(1)
+    # Every shown chapter; or the next so many from your place, the one you're on first.
+    every = client.get("/api/novels/1/offline").json()
+    assert every["url"] == "/novel/1" and every["place"] is None
+    assert [c["url"] for c in every["chapters"]] == [f"/chapter/{i}" for i in ids]
+    assert every["total"] == len(ids)
+    ahead = client.get("/api/novels/1/offline", params={"ahead": 2}).json()
+    assert [c["id"] for c in ahead["chapters"]] == ids[:2]
+    client.post("/api/progress", json={"chapter_id": ids[1], "position": 0.3})
+    ahead = client.get("/api/novels/1/offline", params={"ahead": 2}).json()
+    assert ahead["place"] == ids[1] and [c["id"] for c in ahead["chapters"]] == ids[1:3]
+    assert client.get("/api/novels/99/offline").status_code == 404
+
+    # The novel's page offers it; the Offline reading page lists every novel to choose from.
+    assert 'data-offline-novel="1"' in client.get("/novel/1").text
+    page = client.get("/offline").text
+    assert 'id="offline-manager"' in page and '<option value="1">' in page
+    assert 'href="/offline"' in page  # in the footer

@@ -335,12 +335,16 @@
     keepNext();
   });
 
-  // Browsers that don't load the next chapter ahead themselves ask Shelf's service worker
-  // to (see sw.js), once this chapter's place is saved.
+  // Once this chapter's place is saved: browsers that don't load the next chapter ahead
+  // themselves ask Shelf's service worker to (see sw.js), and a novel saved offline is
+  // topped up.
   function keepNext() {
+    const worker = navigator.serviceWorker?.controller;
+    // A novel saved for reading offline: the chapters now ahead, and new ones.
+    worker?.postMessage({ offline: "sync", novel: article.dataset.novelId });
     const next = article.dataset.next;
     if (!next || HTMLScriptElement.supports?.("speculationrules")) return;
-    navigator.serviceWorker?.controller?.postMessage({ keep: next });
+    worker?.postMessage({ keep: next });
   }
 
   // ---- reading aloud -------------------------------------------------------------

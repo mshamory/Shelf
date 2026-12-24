@@ -1,0 +1,62 @@
+{% extends "base.html" %}
+{% block title %}Offline reading · Shelf{% endblock %}
+{% block scripts %}
+<script src="{{ asset('offline.js') }}" defer></script>
+{% endblock %}
+{% block content %}
+<hgroup>
+  <h2>Offline reading</h2>
+  <p>What this device keeps for reading without a connection. Each browser or installed app
+    keeps its own.</p>
+</hgroup>
+
+<p id="offline-unsupported" class="flash flash-error" hidden>This browser can't keep chapters
+  for reading offline here. Browsers allow it only over https, or on <code>localhost</code>.</p>
+
+<div id="offline-manager" hidden>
+  <section>
+    <h3>Saved novels</h3>
+    <p id="saved-empty" class="muted" hidden>Nothing saved yet.</p>
+    <div class="table-scroll">
+      <table id="saved-table" class="offline-table" hidden>
+        <thead><tr><th>Novel</th><th>Keeps</th><th>Size</th><th></th></tr></thead>
+        <tbody id="saved-list"></tbody>
+      </table>
+    </div>
+    <form id="save-form" class="offline-add">
+      <label>Save
+        <select name="novel" required>
+          {% for n in novels %}<option value="{{ n.id }}">{{ n.title }}</option>{% endfor %}
+        </select>
+      </label>
+      <label>Keep
+        {% include "_offline_ahead.html" %}
+      </label>
+      <button type="submit">Save offline</button>
+    </form>
+    <small class="muted">The next chapters count from your place in the novel, and move on as
+      you read: opening one of its chapters with a connection saves the ones now ahead and
+      lets go of those behind. New chapters are saved then too. <b>Update</b> downloads them
+      all again, for edits and new trim rules.</small>
+  </section>
+
+  <section>
+    <h3>Recently opened chapters</h3>
+    <form id="recent-form" class="offline-add">
+      <label>Also keep the chapters I open, up to
+        <select name="keep">
+          {% for n in (0, 10, 30, 50, 100) %}<option value="{{ n }}">{{ n if n else 'none' }}</option>{% endfor %}
+        </select>
+      </label>
+      <button type="button" id="recent-clear" class="secondary outline">Forget them</button>
+    </form>
+    <p id="recent-summary" class="muted"></p>
+  </section>
+
+  <section>
+    <h3>Storage</h3>
+    <p id="storage-summary" class="muted"></p>
+    <p><button type="button" id="remove-all" class="secondary outline">Remove everything saved</button></p>
+  </section>
+</div>
+{% endblock %}

@@ -407,13 +407,22 @@ Edge, *Install app* or *Add to Home screen* in the menu; in Safari on an iPhone 
 Browsers allow this only over https, or on `localhost`, so on your network serve Shelf through
 a reverse proxy with a certificate. The same goes for keeping chapters for offline reading:
 
-- The last 30 chapters you opened stay readable without a connection. When Shelf can't be
-  reached, its pages say so and list those chapters. Your place in them isn't saved
-  while offline.
+- **Save offline** on a novel's page keeps the novel on this device: every chapter, or the
+  next 10, 25, 50 or 100 from your place, with their images. Opening one of its chapters
+  with a connection tops it up (at most every 10 minutes): new chapters are saved, and the
+  next chapters move on with you, letting go of those behind. **Update** downloads them all
+  again, to pick up edits and new trim rules.
+- **Offline reading**, linked at the bottom of every page, lists what this device keeps and
+  how much space it takes. You can save, update or remove novels there, and choose how many
+  of the chapters you open are kept as well (30 unless you change it, or none). Each
+  browser or installed app keeps its own.
+- When Shelf can't be reached, saved chapters and the novel's page still open, and
+  **Continue** goes to your place as it was when the novel was saved. Other pages say Shelf
+  can't be reached and list what's saved. Your place in chapters read offline isn't saved.
 - In browsers that don't load the next chapter ahead by themselves (Firefox, Safari, Brave),
   Shelf's service worker fetches it instead. A copy fetched ahead is used only within 30
   minutes, and not after you send a form (a trim rule or a hidden chapter could change it).
-- Signing out of Shelf forgets the kept chapters.
+- Signing out of Shelf forgets the kept and saved chapters.
 
 ### OPDS catalog
 

@@ -250,3 +250,21 @@ body { background: var(--pico-background-color); }
   display: inline; width: auto; margin: 0; padding: 0; border: 0; background: none;
   color: var(--pico-primary); font-size: inherit; text-decoration: underline; cursor: pointer;
 }
+
+/* Offline reading */
+.offline-add { display: flex; flex-wrap: wrap; gap: 0 1rem; align-items: end; }
+.offline-add label { flex: 1 1 14rem; }
+.offline-add button { width: auto; }
+.offline-table td { vertical-align: middle; }
+.offline-buttons { display: flex; flex-wrap: wrap; gap: .4rem; }
+.offline-buttons button { margin: 0; width: auto; }
+.offline-status { margin: .5rem 0; }
+@media (max-width: 576px) {
+  .offline-table thead { display: none; }
+  .offline-table tr { display: grid; grid-template-columns: 1fr auto; padding-block: .5rem;
+    border-bottom: 1px solid var(--pico-muted-border-color); }
+  .offline-table td { border: 0; padding: .15rem 0; }
+  .offline-table td:first-child { grid-column: 1 / -1; font-weight: 600; }
+  .offline-table td:nth-child(2) { grid-column: 1 / -1; }
+}
+.table-scroll { overflow-x: auto; }

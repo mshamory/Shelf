@@ -15,6 +15,7 @@
     p { color: var(--muted); }
     a { color: var(--link); }
     ul { padding-left: 1.2rem; }
+    summary { cursor: pointer; margin: .4rem 0; }
     li { margin: .4rem 0; }
     button { font: inherit; padding: .5rem 1rem; border-radius: .4rem; border: 1px solid var(--muted);
              background: none; color: var(--fg); cursor: pointer; }
@@ -25,16 +26,43 @@
   <h1><img src="/static/icons/icon.svg" alt="" width="36" height="36"> Shelf can't be reached</h1>
   <p>You're offline, or the server is down.</p>
   <p><button type="button" onclick="location.reload()">Try again</button></p>
+  <section id="saved" hidden>
+    <h2>Saved for reading offline</h2>
+    <div id="saved-list"></div>
+  </section>
   <section id="kept" hidden>
-    <h2>Read offline</h2>
-    <p>Chapters you opened lately:</p>
+    <h2>Opened lately</h2>
     <ul id="kept-list"></ul>
   </section>
 </main>
 <script>
-  // The chapters Shelf's service worker kept (see sw.js), newest first, by page title.
+  // What Shelf's service worker saved and kept (see sw.js): the saved novels' chapters, by
+  // title, and the chapters opened lately, newest first, by page title.
   (async () => {
     if (!("caches" in self)) return;
+    const saved = await (await caches.open("shelf-saved")).match("/__shelf/saved.json");
+    let novels = [];
+    try { novels = Object.values((saved && (await saved.json()).novels) || {}); } catch (e) {}
+    const box = document.getElementById("saved-list");
+    for (const n of novels.sort((a, b) => a.title.localeCompare(b.title))) {
+      const have = n.chapters.filter((c) => c.url in n.pages);
+      if (!have.length) continue;
+      const details = document.createElement("details");
+      const summary = document.createElement("summary");
+      summary.textContent = `${n.title} (${have.length} chapter${have.length === 1 ? "" : "s"})`;
+      const ul = document.createElement("ul");
+      for (const c of have) {
+        const li = document.createElement("li");
+        const a = document.createElement("a");
+        a.href = c.url;
+        a.textContent = c.season ? `${c.season} · ${c.title}` : c.title;
+        li.append(a);
+        ul.append(li);
+      }
+      details.append(summary, ul);
+      box.append(details);
+    }
+    document.getElementById("saved").hidden = !box.children.length;
     const cache = await caches.open("shelf-pages");
     const list = document.getElementById("kept-list");
     for (const req of (await cache.keys()).reverse()) {

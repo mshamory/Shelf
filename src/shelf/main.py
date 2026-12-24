@@ -1266,6 +1266,13 @@ def web_manifest():
         media_type="application/manifest+json", headers={"Cache-Control": "no-cache"})
 
 
+@app.get("/offline", response_class=HTMLResponse)
+def offline_page(request: Request, session: SessionDep):
+    """Reading offline: what this device keeps (in the browser, so the page fills it in)."""
+    novels = session.exec(select(Novel).order_by(func.lower(Novel.title))).all()
+    return templates.TemplateResponse(request, "offline_reading.html", {"novels": novels})
+
+
 @app.get("/sw.js")
 def service_worker():
     """The service worker, at the root so it covers every page. Its cache names change
@@ -1372,6 +1379,22 @@ def _novel_json(novel: Novel, chapters: int, last: float | None, score: int = 0)
             "last_number": last, "nu_url": novel.nu_url, "has_archive": has_archive(novel),
             "cover": f"/covers/{novel.cover_file}" if novel.cover_file else None,
             "url": f"/novel/{novel.id}", "match": score}
+
+
+@app.get("/api/novels/{novel_id}/offline")
+def api_offline_chapters(session: SessionDep, novel_id: int, ahead: int = 0):
+    """What to save on a device for reading offline (see sw.js): every shown chapter, or
+    with `ahead`, that many from your place on, the chapter you're on first."""
+    novel = get_novel(session, novel_id)
+    chapters = visible_chapters(session, novel_id)
+    ids = [c.id for c in chapters]
+    start = ids.index(novel.last_chapter_id) if novel.last_chapter_id in ids else 0
+    picked = chapters[start:start + ahead] if ahead > 0 else chapters
+    return {"id": novel.id, "title": novel.title, "url": f"/novel/{novel.id}",
+            "place": novel.last_chapter_id if novel.last_chapter_id in ids else None,
+            "total": len(chapters),
+            "chapters": [{"id": c.id, "title": c.title, "url": f"/chapter/{c.id}",
+                          "season": c.season_label or ""} for c in picked]}
 
 
 @app.get("/api/novels")

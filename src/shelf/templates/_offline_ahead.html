@@ -1,0 +1,4 @@
+<select name="ahead">
+  <option value="0">every chapter</option>
+  {% for n in (10, 25, 50, 100) %}<option value="{{ n }}" {% if n == 25 %}selected{% endif %}>the next {{ n }} chapters</option>{% endfor %}
+</select>
