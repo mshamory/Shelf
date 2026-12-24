@@ -160,7 +160,7 @@ button as pages load. A grey **✓** means the page is in Shelf. A moment later,
 has been read and compared with the capture, the mark turns green (**✓**, same text) or amber
 (**≠**, the text has changed; hover over it to see by how much). Only the chapter's text is
 compared, so changes to the site's menus, comments or ads don't count, and neither do your own
-edits in Shelf. This needs access to all sites, which the browser asks for when you turn it on:
+edits in Shelf. This needs access to all sites, which the browser asks for when you save the setting:
 each page's address is sent to your Shelf, and the pages it already has are read to compare.
 Nothing is sent to anyone else. On sites whose chapter text changes with every visit, the mark
 will always be **≠**.
