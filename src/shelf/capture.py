@@ -404,12 +404,19 @@ def refresh_captures(session: Session, novel: Novel) -> int:
 
 def chapters_at(session: Session, url: str) -> list[Chapter]:
     """The chapters captured or imported from this page, in any novel."""
-    key = _url_key(url)
     host = urlsplit(url).hostname or ""
     if not host:
         return []
+    key = _page_key(url)
     rows = session.exec(select(Chapter).where(Chapter.url.contains(host))).all()
-    return [c for c in rows if _url_key(c.url) == key]
+    return [c for c in rows if _page_key(c.url) == key]
+
+
+def _page_key(url: str) -> str:
+    """_url_key without a #fragment, which only points somewhere on the page, unless it
+    is a route a script reads (``#/chapter/5``, ``#!chapter-5``)."""
+    base, _, fragment = url.partition("#")
+    return _url_key(url if fragment[:1] in ("/", "!") else base)
 
 
 def _flat(html: str) -> str:

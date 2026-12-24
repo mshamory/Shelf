@@ -35,8 +35,17 @@ const SETTLE = 1500; // ms after loading, for pages that fill in their text with
 const checks = new Map(); // tab id -> the latest check, so an older one doesn't win
 
 api.tabs.onUpdated.addListener((tabId, change, tab) => {
-  if (change.status === "loading") clearBadge(tabId);
-  else if (change.status === "complete") check(tabId, tab.url);
+  if (change.status === "loading") {
+    clearBadge(tabId);
+    checks.set(tabId, (checks.get(tabId) || 0) + 1); // drop a check of the previous page
+  } else if (change.status === "complete") {
+    check(tabId, tab.url);
+  } else if (change.url && tab.status === "complete") {
+    // The address changed without a new page loading: a site that moves between chapters
+    // with its scripts (history.pushState, #links). Check the new address.
+    clearBadge(tabId);
+    check(tabId, change.url);
+  }
 });
 api.tabs.onRemoved.addListener((tabId) => checks.delete(tabId));
 api.permissions.onAdded.addListener(async () => {

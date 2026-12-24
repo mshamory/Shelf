@@ -392,7 +392,9 @@ def test_is_this_page_in_shelf(client):  # noqa: F811
     # By its address, however it's written; not another page on the site.
     found = client.get("/api/captures", params={"url": url + "/"}).json()["chapters"]
     assert [(c["title"], c["novel"]["title"]) for c in found] == [("Chapter 2: Stop 2", "Night Train")]
+    assert len(client.get("/api/captures", params={"url": url + "#comments"}).json()["chapters"]) == 1
     assert client.get("/api/captures", params={"url": url + "-x"}).json() == {"chapters": []}
+    assert client.get("/api/captures", params={"url": url + "#/chapter-3"}).json() == {"chapters": []}
     assert client.get("/api/captures", params={"url": "about:blank"}).json() == {"chapters": []}
 
     def compare(html):
