@@ -355,32 +355,10 @@ async function openedQuick() {
 
 async function showSettings(show) {
   $("settings").hidden = !show;
-  $("server").value = server;
-  $("password").value = password;
-  const { badge } = await connection();
-  $("badge").checked = badge && await api.permissions.contains(ALL_SITES);
+  if (show) await fillSettings();
 }
 
-// Badges as pages load need access to all sites, asked for right here (browsers ask only
-// on a click). Turning them off gives that access back.
-// (Firefox closes the popup to ask, so the setting is saved first: the background script
-// only uses it once the access is granted.)
-$("badge").addEventListener("change", async () => {
-  const on = $("badge").checked;
-  if (!on) {
-    await api.storage.local.set({ badge: false });
-    await api.permissions.remove(ALL_SITES).catch(() => {});
-    return;
-  }
-  const asked = api.permissions.request(ALL_SITES); // first, while it's still the click
-  await api.storage.local.set({ badge: true });
-  const granted = await asked.catch(() => false);
-  if (!granted) {
-    $("badge").checked = false;
-    await api.storage.local.set({ badge: false });
-    $("settings-status").textContent = "Not allowed: badges need access to all sites.";
-  }
-});
+initSettings(() => location.reload());
 
 // Whether Shelf already has this page, and if its text has changed since: shown here, and
 // on the toolbar button for this tab.
@@ -392,8 +370,8 @@ async function compareHere() {
   } catch {
     return; // the menu shows what's wrong with the connection
   }
-  // The button is marked only with "Show on this button…" on, so it doesn't look as if it
-  // works only after a click.
+  // The button is marked only with "Show on the toolbar button…" on, so it doesn't look as
+  // if it works only after a click.
   const marking = (await connection()).badge && (await api.permissions.contains(ALL_SITES));
   if (tabId != null && marking) await showBadge(tabId, badge);
   box.hidden = !badge;
@@ -403,27 +381,13 @@ async function compareHere() {
   if (!marking) {
     const hint = document.createElement("span");
     hint.className = "muted small";
-    hint.textContent = " To see this on the button as pages load, turn on “Show on this button" +
-      " whether pages are in Shelf” in Settings.";
+    hint.textContent = " To see this on the button as pages load, turn on “Show on the" +
+      " toolbar button whether pages are in Shelf” in Settings.";
     box.append(hint);
   }
 }
 
 $("toggle-settings").addEventListener("click", () => showSettings($("settings").hidden));
-$("settings").addEventListener("submit", async (e) => {
-  e.preventDefault();
-  server = $("server").value.trim().replace(/\/+$/, "") || DEFAULT_SERVER;
-  password = $("password").value;
-  await api.storage.local.set({ server, password });
-  try {
-    const res = await call("/healthz");
-    await call("/api/novels"); // checks the password
-    $("settings-status").textContent = `Connected (Shelf ${res.version})`;
-    location.reload();
-  } catch (err) {
-    $("settings-status").textContent = err.message;
-  }
-});
 
 async function main() {
   ({ server, password } = await api.storage.local.get({ server: DEFAULT_SERVER, password: "" }));

@@ -155,7 +155,7 @@ build a novel without any archive.
 - When you open it on a page that's already in Shelf, it says which chapter and novel, and
   whether the page's text has changed since it was captured.
 
-Under *Settings*, **Show on this button whether pages are in Shelf** marks the extension's
+In the settings, **Show on the toolbar button whether pages are in Shelf** marks the extension's
 button as pages load. A grey **✓** means the page is in Shelf. A moment later, once the page
 has been read and compared with the capture, the mark turns green (**✓**, same text) or amber
 (**≠**, the text has changed; hover over it to see by how much). Only the chapter's text is
@@ -182,7 +182,9 @@ To install, download the extension from the link at the bottom of any Shelf page
   install, sign the extension as an unlisted add-on on addons.mozilla.org, or use Firefox
   Developer Edition with `xpinstall.signatures.required` set to `false`.
 
-Open the extension (or press Alt+Shift+S) and set Shelf's address under *Settings*. The default
+Open the extension (or press Alt+Shift+S) and set Shelf's address under *Settings*. The same
+settings are on the extension's options page: *Details* → *Extension options* in Chrome
+and Brave, or *Preferences* on its page in `about:addons` in Firefox. The default
 is `http://localhost:8000`. If Shelf has a password, enter it there too. If your browser refuses a plain-HTTP address on your network,
 serve Shelf over HTTPS through a reverse proxy.
 

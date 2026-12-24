@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Shelf Capture settings</title>
+  <link rel="stylesheet" href="popup.css">
+  <style>body { width: auto; max-width: 480px; }</style>
+</head>
+<body>
+  <form id="settings">
+    <label>Shelf address
+      <input id="server" type="url" placeholder="http://localhost:8000" required>
+    </label>
+    <label>Password <span class="muted">(if your Shelf has one)</span>
+      <input id="password" type="password" autocomplete="off">
+    </label>
+    <label class="check">
+      <input id="badge" type="checkbox"> Show on the toolbar button whether pages are in Shelf
+    </label>
+    <p class="muted small">Needs access to all sites: each page's address is looked up in
+      Shelf as it loads, and a page Shelf has is read to compare with the capture.
+      ✓ the same, ≠ changed since.</p>
+    <div class="row">
+      <button type="submit">Save</button>
+      <span id="settings-status" class="muted"></span>
+    </div>
+  </form>
+  <script src="common.js"></script>
+  <script src="settings.js"></script>
+  <script src="options.js"></script>
+</body>
+</html>
