@@ -1,7 +1,7 @@
 "use strict";
-const api = globalThis.browser ?? globalThis.chrome;
+// common.js (loaded first) has shelfApi, shelfCall and the badge.
+const api = shelfApi;
 const $ = (id) => document.getElementById(id);
-const DEFAULT_SERVER = "http://localhost:8000";
 const NEW = "new";
 
 let server = DEFAULT_SERVER;
@@ -28,32 +28,8 @@ function setStatus(text, { error = false, link = null } = {}) {
   }
 }
 
-function authHeaders() {
-  if (!password) return {};
-  const bytes = new TextEncoder().encode(":" + password);
-  return { Authorization: "Basic " + btoa(String.fromCharCode(...bytes)) };
-}
-
 async function call(path, body) {
-  let resp;
-  try {
-    resp = await fetch(server + path, body === undefined ? { headers: authHeaders() } : {
-      method: "POST",
-      headers: { "Content-Type": "application/json", ...authHeaders() },
-      body: JSON.stringify(body),
-    });
-  } catch (e) {
-    throw new Error(`Can't reach Shelf at ${server}. Check the address in Settings.`);
-  }
-  const data = await resp.json().catch(() => ({}));
-  if (resp.status === 401) {
-    throw new Error(password ? "Shelf didn't accept the password. Check it in Settings."
-      : data.detail === "Shelf needs its password."
-        ? "Shelf needs its password: enter it in Settings."
-        : `Shelf answered 401: ${data.detail || "not signed in"}`);
-  }
-  if (!resp.ok) throw new Error(data.detail || `Shelf answered ${resp.status}`);
-  return data;
+  return shelfCall({ server, password }, path, body);
 }
 
 async function capture(selectionOnly = false) {
@@ -265,6 +241,7 @@ async function sendChapter(id) {
   setStatus("Sending…");
   const res = await call(`/api/novels/${id}/chapters`, chapterBody(false));
   await api.storage.local.set({ lastNovel: id });
+  compareHere();
   const verb = { added: "Added", replaced: "Replaced", updated: "Updated" }[res.action];
   const num = res.chapter.number != null ? ` (#${formatNumber(res.chapter.number)})` : "";
   let images = "";
@@ -376,10 +353,50 @@ async function openedQuick() {
 
 // -- settings -----------------------------------------------------------------
 
-function showSettings(show) {
+async function showSettings(show) {
   $("settings").hidden = !show;
   $("server").value = server;
   $("password").value = password;
+  const { badge } = await connection();
+  $("badge").checked = badge && await api.permissions.contains(ALL_SITES);
+}
+
+// Badges as pages load need access to all sites, asked for right here (browsers ask only
+// on a click). Turning them off gives that access back.
+// (Firefox closes the popup to ask, so the setting is saved first: the background script
+// only uses it once the access is granted.)
+$("badge").addEventListener("change", async () => {
+  const on = $("badge").checked;
+  if (!on) {
+    await api.storage.local.set({ badge: false });
+    await api.permissions.remove(ALL_SITES).catch(() => {});
+    return;
+  }
+  const asked = api.permissions.request(ALL_SITES); // first, while it's still the click
+  await api.storage.local.set({ badge: true });
+  const granted = await asked.catch(() => false);
+  if (!granted) {
+    $("badge").checked = false;
+    await api.storage.local.set({ badge: false });
+    $("settings-status").textContent = "Not allowed: badges need access to all sites.";
+  }
+});
+
+// Whether Shelf already has this page, and if its text has changed since: shown here, and
+// on the toolbar button for this tab.
+async function compareHere() {
+  const box = $("in-shelf");
+  let badge = null;
+  try {
+    badge = badgeFor((await call("/api/captures/compare", { url: page.url, html: page.html })).chapters);
+  } catch {
+    return; // the menu shows what's wrong with the connection
+  }
+  if (tabId != null) await showBadge(tabId, badge);
+  box.hidden = !badge;
+  if (!badge) return;
+  box.className = "in-shelf " + badge.state;
+  box.textContent = badge.title.replace(/^In Shelf: /, "Already in Shelf: ");
 }
 
 $("toggle-settings").addEventListener("click", () => showSettings($("settings").hidden));
@@ -423,7 +440,10 @@ async function main() {
     return;
   }
   if (page.isSeries) await showSeries(novels);
-  else await showChapter(novels, quick);
+  else {
+    compareHere();
+    await showChapter(novels, quick);
+  }
 }
 
 main();

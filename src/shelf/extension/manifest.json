@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Shelf Capture",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "Send the page you're reading, as displayed, to your Shelf library.",
   "action": {
     "default_title": "Send to Shelf",
@@ -26,6 +26,9 @@
   "host_permissions": [
     "*://*.novelupdates.com/*"
   ],
+  "optional_host_permissions": [
+    "<all_urls>"
+  ],
   "commands": {
     "_execute_action": {
       "suggested_key": {
@@ -48,6 +51,7 @@
   },
   "background": {
     "scripts": [
+      "common.js",
       "background.js"
     ],
     "service_worker": "background.js"

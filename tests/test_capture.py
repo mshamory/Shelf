@@ -383,3 +383,28 @@ def test_captures_numbered_by_shared_title_pattern(client):  # noqa: F811
     html = client.get(f"/novel/{nid}?hidden=1").text
     assert "Side stories" not in html
     assert html.index("OVRMMO 14:") < html.index("Side Story: A Day Off") < html.index("OVRMMO 15:")
+
+
+def test_is_this_page_in_shelf(client):  # noqa: F811
+    nid = client.post("/api/novels", json={"title": "Night Train"}).json()["novel"]["id"]
+    url = "https://example.com/night-train/chapter-2"
+    client.post(f"/api/novels/{nid}/chapters", json={"url": url, "html": page(2)})
+    # By its address, however it's written; not another page on the site.
+    found = client.get("/api/captures", params={"url": url + "/"}).json()["chapters"]
+    assert [(c["title"], c["novel"]["title"]) for c in found] == [("Chapter 2: Stop 2", "Night Train")]
+    assert client.get("/api/captures", params={"url": url + "-x"}).json() == {"chapters": []}
+    assert client.get("/api/captures", params={"url": "about:blank"}).json() == {"chapters": []}
+
+    def compare(html):
+        return client.post("/api/captures/compare", json={"url": url, "html": html}).json()["chapters"]
+
+    # The same text, around different page furniture, is the same.
+    same = compare(page(2).replace("<footer>Comments</footer>", "<footer>12 comments</footer>"))
+    assert same[0]["same"] is True and same[0]["chars"] == same[0]["captured_chars"]
+    # A rewritten chapter differs, with both lengths.
+    changed = compare(page(2, extra="<p>An extra paragraph the author added later on.</p>"))
+    assert changed[0]["same"] is False and changed[0]["chars"] > changed[0]["captured_chars"]
+    # Your own edit in Shelf doesn't count: it's compared with the page as captured.
+    cid = same[0]["id"]
+    client.post(f"/chapter/{cid}/text", data={"html": "<p>My own words.</p>"})
+    assert compare(page(2))[0]["same"] is True

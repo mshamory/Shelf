@@ -18,6 +18,12 @@
     <label>Password <span class="muted">(if your Shelf has one)</span>
       <input id="password" type="password" autocomplete="off">
     </label>
+    <label class="check">
+      <input id="badge" type="checkbox"> Show on this button whether pages are in Shelf
+    </label>
+    <p class="muted small">Needs access to all sites: each page's address is looked up in
+      Shelf as it loads, and a page Shelf has is read to compare with the capture.
+      ✓ the same, ≠ changed since.</p>
     <div class="row">
       <button type="submit">Save</button>
       <span id="settings-status" class="muted"></span>
@@ -25,6 +31,7 @@
   </form>
 
   <p id="page-title" class="page-title"></p>
+  <p id="in-shelf" class="in-shelf" hidden></p>
 
   <!-- NovelUpdates series page -->
   <section id="series" hidden>
@@ -62,6 +69,7 @@
   </form>
 
   <p id="status" class="status" role="status"></p>
+  <script src="common.js"></script>
   <script src="popup.js"></script>
 </body>
 </html>

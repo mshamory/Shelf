@@ -397,3 +397,49 @@ def refresh_captures(session: Session, novel: Novel) -> int:
         _apply_pattern_numbers(_pattern_numbers(chapters))
         resequence(chapters)
     return updated
+
+
+# -- is this page already in Shelf? (the extension's badge) ------------------------------
+
+
+def chapters_at(session: Session, url: str) -> list[Chapter]:
+    """The chapters captured or imported from this page, in any novel."""
+    key = _url_key(url)
+    host = urlsplit(url).hostname or ""
+    if not host:
+        return []
+    rows = session.exec(select(Chapter).where(Chapter.url.contains(host))).all()
+    return [c for c in rows if _url_key(c.url) == key]
+
+
+def _flat(html: str) -> str:
+    tree = HTMLParser(html)
+    node = tree.body or tree.root
+    return " ".join((node.text(separator=" ") if node else "").split())
+
+
+def _captured_text(ch: Chapter, novel: Novel) -> str:
+    """The chapter's text as the site had it when it was captured: the saved page extracted
+    again (so both sides come from the same extraction, and your own edits don't count),
+    else the text imported from the archive."""
+    from .config import settings
+
+    if ch.capture_file:
+        try:
+            raw = gzip.decompress((settings.data_dir / ch.capture_file).read_bytes())
+            return _flat(extract_page(ch.url, raw.decode("utf-8", errors="replace"),
+                                      novel.title).html)
+        except (OSError, CaptureError):
+            pass
+    return _flat(ch.content_html or "")
+
+
+def compare_page(session: Session, ch: Chapter, url: str, html: str) -> dict:
+    """Whether the page's chapter text is the same as when it was captured."""
+    novel = session.get(Novel, ch.novel_id)
+    try:
+        now = _flat(extract_page(url, html, novel.title).html)
+    except CaptureError:
+        return {"same": None, "chars": 0, "captured_chars": None}
+    then = _captured_text(ch, novel)
+    return {"same": now == then, "chars": len(now), "captured_chars": len(then)}

@@ -152,6 +152,18 @@ build a novel without any archive.
   warning, in case it's the wrong novel. Otherwise the menu opens with a note on what was
   unclear. To change either shortcut, use
   `about:addons` → ⚙ → *Manage Extension Shortcuts* in Firefox, or `chrome://extensions/shortcuts`.
+- When you open it on a page that's already in Shelf, it says which chapter and novel, and
+  whether the page's text has changed since it was captured.
+
+Under *Settings*, **Show on this button whether pages are in Shelf** marks the extension's
+button as pages load. A grey **✓** means the page is in Shelf. A moment later, once the page
+has been read and compared with the capture, the mark turns green (**✓**, same text) or amber
+(**≠**, the text has changed; hover over it to see by how much). Only the chapter's text is
+compared, so changes to the site's menus, comments or ads don't count, and neither do your own
+edits in Shelf. This needs access to all sites, which the browser asks for when you turn it on:
+each page's address is sent to your Shelf, and the pages it already has are read to compare.
+Nothing is sent to anyone else. On sites whose chapter text changes with every visit, the mark
+will always be **≠**.
 
 Chapters sent this way are kept when the novel's archive is re-imported, and they take the
 place of archived chapters with the same URL or number. The chapter they replace isn't lost:

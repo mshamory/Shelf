@@ -20,3 +20,8 @@ button.link { border: 0; padding: 0; color: var(--accent); }
 .preview .warn, .status.error { color: #c0392b; }
 .status { margin: 8px 0 0; }
 .status a, .preview a { color: var(--accent); }
+.small { font-size: 11px; margin: 0 0 8px; }
+.in-shelf { margin: 0 0 8px; padding: 6px 8px; border-radius: 6px; border-left: 3px solid #6b7280;
+  background: #8881; }
+.in-shelf.same { border-left-color: #2f855a; }
+.in-shelf.changed { border-left-color: #d9730d; }

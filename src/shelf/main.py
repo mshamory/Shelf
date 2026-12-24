@@ -24,6 +24,8 @@ from . import __version__, auth, dictionary, opds, translate
 from .capture import (
     CaptureError,
     add_chapter,
+    chapters_at,
+    compare_page,
     create_novel,
     identify_novel,
     match_score,
@@ -1481,6 +1483,36 @@ async def api_add_chapter(session: SessionDep, novel_id: int, body: ChapterPaylo
                     "url": f"/chapter/{ch.id}" if ch.id else None},
         "novel": {"id": novel.id, "title": novel.title, "url": f"/novel/{novel.id}"},
     }
+
+
+def _captured_json(session: Session, ch: Chapter) -> dict:
+    novel = session.get(Novel, ch.novel_id)
+    return {"id": ch.id, "title": ch.title, "number": ch.number, "hidden": ch.hidden,
+            "origin": ch.origin, "captured_at": ch.captured_at, "url": f"/chapter/{ch.id}",
+            "novel": {"id": novel.id, "title": novel.title, "url": f"/novel/{novel.id}"}}
+
+
+@app.get("/api/captures")
+def api_captures(session: SessionDep, url: str):
+    """The chapters already in Shelf from this page (for the extension's badge)."""
+    return {"chapters": [_captured_json(session, c) for c in chapters_at(session, url)]}
+
+
+class ComparePayload(BaseModel):
+    url: str
+    html: str
+
+
+@app.post("/api/captures/compare")
+async def api_compare_capture(session: SessionDep, body: ComparePayload):
+    """The chapters already in Shelf from this page, each with whether the page's chapter
+    text is still the same as when it was captured (`same`, None if the page has no
+    chapter text now) and both lengths in characters."""
+    out = []
+    for ch in chapters_at(session, body.url):
+        found = await run_in_threadpool(compare_page, session, ch, body.url, body.html)
+        out.append(_captured_json(session, ch) | found)
+    return {"chapters": out}
 
 
 class ImagePayload(BaseModel):
