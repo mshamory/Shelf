@@ -65,6 +65,7 @@ from .images import (
 from .library import (
     ARCHIVE_SUFFIXES,
     CannotCombine,
+    _url_key,
     apply_metadata,
     combine,
     delete_captures,
@@ -177,9 +178,10 @@ def visible_chapters(session: Session, novel_id: int, include_hidden: bool = Fal
 
 
 def novel_gaps(session: Session, novel_id: int | None = None):
-    """Missing-chapter gaps per novel (hidden chapters count as present)."""
+    """Missing-chapter gaps per novel. Hidden chapters don't count: a chapter hidden as the
+    wrong page or a bad copy leaves its number missing."""
     q = select(Chapter.novel_id, Chapter.season, Chapter.season_label, Chapter.number,
-               Chapter.number_end)
+               Chapter.number_end).where(Chapter.hidden == False)  # noqa: E712
     nq = select(Novel.id, Novel.unreadable_chapters)
     if novel_id is not None:
         q = q.where(Chapter.novel_id == novel_id)
@@ -458,6 +460,8 @@ def novel_page(request: Request, session: SessionDep, novel_id: int, hidden: boo
          if has_archive(novel) and session.exec(select(Chapter.id).where(
              Chapter.novel_id == novel_id, Chapter.origin != "archive").limit(1)).first() is None
          else [],
+         "wacz_chapters_deletable": wacz_archive(novel),
+         "deleted_count": len(novel.deleted_urls or []),
          "missing_total": missing_count(gaps),
          "missing_reasons": reason_counts(gaps),
          "gaps_before": gaps_before(chapters, gaps),
@@ -626,6 +630,68 @@ def set_translate(session: SessionDep, novel_id: int, on: Annotated[bool, Form()
     return flash_redirect(f"/novel/{novel_id}",
                           f"Chapters will be translated by {service.name} as you read them"
                           if on else "Chapters are shown untranslated")
+
+
+def wacz_archive(novel: Novel) -> bool:
+    """Whether the novel's archive is a WACZ, whose chapters can be deleted (an e-book's are
+    hidden instead)."""
+    return has_archive(novel) and novel.wacz_path.lower().endswith(".wacz")
+
+
+@app.post("/chapter/{chapter_id}/delete")
+def delete_chapter(session: SessionDep, chapter_id: int):
+    """Delete a chapter sent from the browser, or one from a WACZ. Re-imports of the archive
+    leave out its page, and the pages of the archive chapters a capture replaced (in its
+    history), so it doesn't come back."""
+    ch = session.get(Chapter, chapter_id)
+    if ch is None:
+        raise HTTPException(404)
+    novel = get_novel(session, ch.novel_id)
+    back = f"/novel/{novel.id}?hidden=1"
+    if ch.origin != "browser" and not wacz_archive(novel):
+        return flash_redirect(back, "Chapters from an e-book can't be deleted; hide them instead",
+                              error=True)
+    before = new_chapters(session, novel)
+    versions = session.exec(select(ChapterVersion).where(ChapterVersion.chapter_id == ch.id)).all()
+    if has_archive(novel):
+        pages = [ch.url, *(v.fields.get("url") for v in versions
+                           if v.fields.get("origin", "archive") != "browser")]
+        known = set(novel.deleted_urls or [])
+        novel.deleted_urls = [*known, *dict.fromkeys(
+            k for k in (_url_key(u) for u in pages if u) if k not in known)]
+    if ch.capture_file and ".." not in Path(ch.capture_file).parts:
+        (settings.data_dir / ch.capture_file).unlink(missing_ok=True)
+    for v in versions:
+        session.delete(v)
+    if novel.last_chapter_id == ch.id:
+        # Your place moves to the end of the chapter before, so Continue opens the next one.
+        prev = session.exec(select(Chapter).where(
+            Chapter.novel_id == novel.id, Chapter.hidden == False,  # noqa: E712
+            Chapter.position < ch.position).order_by(Chapter.position.desc())).first()
+        novel.last_chapter_id = prev.id if prev else None
+        novel.last_position = 1.0 if prev else 0.0
+    title = ch.title
+    session.delete(ch)
+    keep_new(session, novel, before)
+    session.commit()
+    note = " Re-imports of the archive leave it out." if has_archive(novel) else ""
+    return flash_redirect(back, f"“{title}” deleted.{note}")
+
+
+@app.post("/novel/{novel_id}/restore-deleted")
+async def restore_deleted(session: SessionDep, novel_id: int):
+    """Bring back the archive's deleted chapters: forget them, and re-import."""
+    novel = get_novel(session, novel_id)
+    path = settings.library_dir / novel.wacz_path if has_archive(novel) else None
+    if path is None or not path.exists():
+        return flash_redirect(f"/novel/{novel_id}?hidden=1", "Archive file is missing", error=True)
+    count = len(novel.deleted_urls or [])
+    novel.deleted_urls = []
+    session.commit()
+    await run_in_threadpool(import_wacz, session, path, True)
+    return flash_redirect(f"/novel/{novel_id}?hidden=1",
+                          f"Brought back what the archive has of {count} deleted "
+                          f"page{'s' if count != 1 else ''}")
 
 
 @app.post("/chapter/{chapter_id}/toggle-hidden")

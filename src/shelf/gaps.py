@@ -2,7 +2,8 @@
 
 A chapter counts as present if any captured page carries its (integer) number, so
 "Chapter 12.5" or "Chapter 207-2" don't create gaps and part-chapters don't fill them.
-Hidden chapters still count as present: hiding means "don't show", not "not captured".
+Hidden chapters don't count (main.novel_gaps leaves them out): one hidden as the wrong page
+or a poor copy leaves its number missing.
 
 Some archives show that a chapter exists without holding its text (an encrypted or locked
 API response). Those chapters get a reason, and are listed even past the last chapter.

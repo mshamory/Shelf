@@ -45,6 +45,9 @@ class Novel(SQLModel, table=True):
 
     # Chapters the archive mentions but holds no readable text for: {"1009": "encrypted"}
     unreadable_chapters: dict[str, str] = Field(default_factory=dict, sa_column=Column(JSON))
+    # Pages of the archive's chapters you deleted (as library._url_key has them): re-imports
+    # leave them out. None in databases from before deleting.
+    deleted_urls: list[str] | None = Field(default_factory=list, sa_column=Column(JSON))
 
     # Reading progress
     last_chapter_id: int | None = None

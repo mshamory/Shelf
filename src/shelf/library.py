@@ -767,7 +767,10 @@ def import_wacz(session: Session, path: Path, force: bool = False,
                                  if (0, n) not in kept_numbers}
 
     new_chapters, made = [], {}
+    deleted = set(novel.deleted_urls or [])
     for i, ec in enumerate(parsed.chapters):
+        if _url_key(ec.url) in deleted:
+            continue
         if _url_key(ec.url) in kept_urls or (
                 any((ec.season or 0) == (c.season or 0)
                     and same_chapter(ec.number, ec.number_end, c.number, c.number_end)
@@ -775,7 +778,7 @@ def import_wacz(session: Session, path: Path, force: bool = False,
             continue
         ch = Chapter(
             novel_id=novel.id,
-            position=i,
+            position=len(new_chapters),
             number=ec.number,
             number_end=ec.number_end,
             season=ec.season,
@@ -899,6 +902,7 @@ def combine(session: Session, source: Novel, target: Novel) -> int:
         v.novel_id = target.id
         moving.append((v, urls.get(v.chapter_id)))
         v.chapter_id = None
+    target.deleted_urls = [*(target.deleted_urls or []), *(source.deleted_urls or [])]
     rel = source.wacz_path
     for c in list(source.chapters):
         session.delete(c)

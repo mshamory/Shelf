@@ -285,7 +285,15 @@
   {% endif %}
   {% if show_hidden %}
   <p class="muted"><small>Edit titles, or set a chapter's number to move it — chapters are ordered by
-    {% if seasons %}section and {% endif %}number. Leave a field empty to use the detected value{% if seasons %}; choose <em>No section</em> to take a chapter out of its section{% endif %}. Edits are kept when the archive is re-imported.</small></p>
+    {% if seasons %}section and {% endif %}number. Leave a field empty to use the detected value{% if seasons %}; choose <em>No section</em> to take a chapter out of its section{% endif %}. Edits are kept when the archive is re-imported.
+    {%- if wacz_chapters_deletable %} <em>Delete</em> removes a chapter, and re-imports leave it out until you bring the archive's deleted chapters back here; a chapter sent from the browser is gone for good.{% else %} <em>Delete</em> removes a chapter sent from the browser for good.{% endif %}</small></p>
+  {% if deleted_count %}
+  <form method="post" action="/novel/{{ novel.id }}/restore-deleted" class="inline deleted-note"
+        onsubmit="return confirm('Bring back the archive\'s deleted chapters? Shelf re-imports the archive.')">
+    <small class="muted">{{ deleted_count }} page{{ 's' if deleted_count != 1 }} of the archive deleted.</small>
+    <button type="submit" class="link-button small">Bring them back</button>
+  </form>
+  {% endif %}
   {% endif %}
   <ol class="chapters{% if show_hidden %} editing{% endif %}">
     {% for c in chapters %}
@@ -338,6 +346,13 @@
           <form method="post" action="/chapter/{{ c.id }}/toggle-hidden" class="inline">
             <button class="outline secondary small">{% if c.hidden %}Show{% else %}Hide{% endif %}</button>
           </form>
+          {% if c.origin == 'browser' or wacz_chapters_deletable %}
+          <form method="post" action="/chapter/{{ c.id }}/delete" class="inline"
+                onsubmit="return confirm('Delete “' + this.dataset.title + '”? {{ 'It was sent from the browser, so this cannot be undone.' if c.origin == 'browser' else 'Re-imports will leave it out until you bring it back.' }}')"
+                data-title="{{ c.title }}">
+            <button class="outline secondary small danger" title="Delete this chapter{{ '; re-imports of the archive leave it out' if wacz_chapters_deletable }}">Delete</button>
+          </form>
+          {% endif %}
         </span>
       {% else %}
         {% if last and c.id == last.id %}<span class="here">Continue</span>{% endif %}

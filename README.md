@@ -53,7 +53,13 @@ These show a demo library of invented novels.
   reason when the archive shows one: not captured, locked with only a preview, or captured only
   in encrypted form and never displayed while recording (Shelf doesn't decrypt
   site-protected content). Pages captured before their
-  text loaded ("Verifying access…") are skipped.
+  text loaded ("Verifying access…") are skipped. A hidden chapter doesn't count, so hiding a
+  wrong page or a bad copy leaves its number missing.
+- **Deleting chapters**: in *Edit list*, **Delete** removes a chapter sent from the browser
+  (with its saved page), or one from a WACZ archive. Re-imports of the archive leave a
+  deleted chapter out, and so do the archive chapters a deleted capture had replaced.
+  *Bring them back* above the list re-imports the archive's deleted chapters; deleted
+  captures are gone for good. Chapters from an e-book can only be hidden.
 - **Chapter extraction**: main-content extraction removes navigation, share buttons, comments
   and so on. Chapters are numbered (`Chapter 12`, `Ch. 7.5`, `第12章`, `/ch-12/` …) and ordered
   by that number. A post covering several chapters (`Chapter 96-97`, `Ch. 7 & 8`) counts for
@@ -417,7 +423,7 @@ page in `pages/pages.jsonl` is a candidate chapter:
 4. The remaining chapters are sorted by detected chapter number, then by capture time.
 
 Re-importing an archive after you add more captures keeps your reading progress and your
-hidden-page choices, matched by chapter URL.
+hidden-page choices, matched by chapter URL, and leaves out the chapters you deleted.
 
 ## Images in chapters
 
