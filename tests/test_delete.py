@@ -108,3 +108,16 @@ def test_captured_novel_chapters_can_be_deleted(client):  # noqa: F811
     assert "“Chapter 2: Night Train” deleted." in r.text and "Re-imports" not in r.text
     novel, now = state(nid)
     assert sorted(now) == [1] and not novel.deleted_urls
+
+
+def test_sending_a_hidden_chapters_page_shows_it_again(client):  # noqa: F811
+    wacz_novel()
+    _, ch = state()
+    url = ch[2].url
+    client.post(f"/chapter/{ch[2].id}/toggle-hidden")
+    found = client.get("/api/captures", params={"url": url}).json()["chapters"]
+    assert [c["hidden"] for c in found] == [True]
+    r = client.post("/api/novels/1/chapters", json={"url": url, "html": chapter_html(2)}).json()
+    assert r["action"] == "replaced"
+    _, now = state()
+    assert not now[2].hidden and "6 missing" in client.get("/").text

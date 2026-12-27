@@ -267,6 +267,9 @@ def add_chapter(session: Session, novel: Novel, url: str, html: str, title: str 
     ch.capture_file = _save_raw(novel.id, html)
     ch.auto_title, ch.auto_number, ch.auto_number_end = ec.title, ec.number, ec.number_end
     ch.auto_season, ch.auto_season_label = season, label
+    if ch.hidden and not ch.duplicate:
+        # You sent the page: you want the chapter, even one hidden before.
+        ch.hidden = False
     if custom_title or not ch.custom_title:
         ch.title, ch.custom_title = final_title, custom_title
     if not ch.custom_number:
