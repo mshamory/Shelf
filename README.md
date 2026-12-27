@@ -302,6 +302,7 @@ Then open <http://localhost:8000>. The library is scanned at startup and wheneve
 | `SHELF_PASSWORD`       |            | Require this password (see [Signing in](#signing-in)) |
 | `SHELF_AUTH_HEADER`    |            | Header a login proxy puts your name in, e.g. `Remote-User` |
 | `SHELF_TRUSTED_PROXIES`| `127.0.0.1,::1` | Addresses or networks of your reverse proxy   |
+| `SHELF_ALLOWED_HOSTS`  |            | Names Shelf is opened by, e.g. `localhost,127.0.0.1` (see [Signing in](#signing-in)) |
 
 The container runs as UID 1000. Make sure the mounted folders are writable by that user, or
 mount `library` read-only and set `SHELF_ALLOW_UPLOADS=false`.
@@ -331,6 +332,12 @@ turn on one of these, or both:
 Shelf also uses `SHELF_TRUSTED_PROXIES` to decide whose `X-Forwarded-For` and
 `X-Forwarded-Proto` headers to believe, so behind a proxy that serves https, set it even
 without a login proxy. The OPDS catalog's links then start with `https://`.
+
+If you run Shelf without a password on your own computer, any website you visit can send it
+forms. To refuse those, set `SHELF_ALLOWED_HOSTS` to the names you open Shelf by, separated
+by commas, such as `localhost,127.0.0.1`. Shelf then also refuses any other name, so include
+every one you use. Behind a reverse proxy, the proxy must pass on the original `Host` header.
+It's off by default.
 
 Wrong passwords are limited to 10 every 15 minutes from one address. Shelf keeps the key
 that signs its sign-in cookies in `secret_key` in the data folder; deleting it also signs

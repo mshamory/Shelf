@@ -1,3 +1,4 @@
+import os
 from datetime import UTC, datetime
 
 from sqlalchemy import JSON, Column, Index, Text, event
@@ -271,6 +272,8 @@ def init_db() -> None:
     SQLModel.metadata.create_all(engine)
     with engine.begin() as conn:
         added = _add_missing_columns(conn)
+        if os.name == "nt":
+            _forward_slashes(conn)
         # create_all makes indexes only with their tables: add ones introduced since.
         for table in SQLModel.metadata.sorted_tables:
             for index in table.indexes:
@@ -294,6 +297,22 @@ def init_db() -> None:
                 "WHERE l.id = novel.last_chapter_id AND c.novel_id = novel.id "
                 "AND c.hidden = 0 AND c.position > l.position) "
                 "WHERE last_chapter_id IS NOT NULL")
+
+
+def _forward_slashes(conn) -> None:
+    """Paths saved on Windows before they were written with "/" there too. Without this, the
+    next scan would take those novels for removed ones. (Elsewhere, a backslash can be part
+    of a file's name.)"""
+    conn.exec_driver_sql(
+        r"UPDATE OR IGNORE novel SET wacz_path = replace(wacz_path, '\', '/') "
+        r"WHERE instr(wacz_path, '\')")
+    conn.exec_driver_sql(
+        r"UPDATE chapter SET capture_file = replace(capture_file, '\', '/') "
+        r"WHERE instr(capture_file, '\')")
+    conn.exec_driver_sql(
+        r"UPDATE chapterversion SET fields = json_set(fields, '$.capture_file', "
+        r"replace(json_extract(fields, '$.capture_file'), '\', '/')) "
+        r"WHERE instr(json_extract(fields, '$.capture_file'), '\')")
 
 
 def _count_all_words(conn) -> None:
