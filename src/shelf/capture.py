@@ -147,7 +147,7 @@ def _save_raw(novel_id: int, html: str) -> str:
     folder = captures_dir(novel_id)
     folder.mkdir(parents=True, exist_ok=True)
     (folder / name).write_bytes(gzip.compress(data))
-    return str((folder / name).relative_to(folder.parent.parent))
+    return (folder / name).relative_to(folder.parent.parent).as_posix()
 
 
 def _fit_range(ec: ExtractedChapter, existing: list[Chapter]) -> None:

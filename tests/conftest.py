@@ -29,7 +29,7 @@ PAGES = {
         404, "<html><head><title>Page not found – Example Translations</title></head><body>Oops</body></html>"
     ),
     "https://www.novelupdates.com/series/the-sample-novel/": (
-        200, (FIXTURES / "nu_series.html").read_text()
+        200, (FIXTURES / "nu_series.html").read_text(encoding="utf-8")
     ),
 }
 COVER_URL = "https://cdn.novelupdates.com/images/2024/01/sample.jpg"

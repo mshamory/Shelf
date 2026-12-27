@@ -15,6 +15,14 @@ SOURCES = {"desktop": [HERE / "extension"], "android": [HERE / "extension", HERE
 NAMES = {"desktop": "shelf-capture", "android": "shelf-capture-android"}
 # Android has no keyboard shortcuts or toolbar badge, the background script's only work.
 LEFT_OUT = {"android": {"background.js"}}
+# Git on Windows can write the links in extension-android/ as small files holding the path.
+LINK_TEXT = b"../extension/"
+
+
+def _is_link_text(path: Path) -> bool:
+    if path.stat().st_size > 100:
+        return False
+    return path.read_bytes().startswith(LINK_TEXT)
 
 
 def files(kind: str) -> dict[str, Path]:
@@ -23,7 +31,8 @@ def files(kind: str) -> dict[str, Path]:
     out: dict[str, Path] = {}
     for root in SOURCES[kind]:
         for path in sorted(root.rglob("*")):
-            if path.is_file() and "__pycache__" not in path.parts:
+            if path.is_file() and "__pycache__" not in path.parts \
+                    and not _is_link_text(path):
                 out[path.relative_to(root).as_posix()] = path
     for name in LEFT_OUT.get(kind, ()):
         out.pop(name, None)

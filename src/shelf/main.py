@@ -20,7 +20,7 @@ from sqlalchemy import func, or_
 from sqlmodel import Session, col, select
 from starlette.concurrency import run_in_threadpool
 
-from . import __version__, auth, dictionary, opds, translate
+from . import __version__, auth, dictionary, opds, origins, translate
 from .capture import (
     CaptureError,
     add_chapter,
@@ -111,8 +111,10 @@ app = FastAPI(title="Shelf", version=build_info()["version"], lifespan=lifespan)
 # extension what went wrong.
 app.add_middleware(auth.AuthMiddleware)
 # The browser extension calls the API from its own origin.
-app.add_middleware(CORSMiddleware, allow_origin_regex=r"^(moz|chrome|safari-web)-extension://.+$",
+app.add_middleware(CORSMiddleware, allow_origin_regex=origins.EXTENSION_ORIGIN,
                    allow_methods=["GET", "POST"], allow_headers=["Content-Type", "Authorization"])
+# Outermost: refuses what other websites send, when SHELF_ALLOWED_HOSTS is set.
+app.add_middleware(origins.OriginMiddleware)
 app.mount("/static", StaticFiles(directory=HERE / "static"), name="static")
 templates = Jinja2Templates(directory=HERE / "templates")
 templates.env.globals.update(version=build_info()["version"], commit=build_info()["commit"],
@@ -1455,7 +1457,7 @@ def service_worker():
     """The service worker, at the root so it covers every page. Its cache names change
     whenever it or the offline page does, so browsers pick up a new one."""
     stamp = "-".join(asset(name).rsplit("=", 1)[1] for name in ("sw.js", "offline.html"))
-    script = (HERE / "static" / "sw.js").read_text().replace("__VERSION__", stamp)
+    script = (HERE / "static" / "sw.js").read_text(encoding="utf-8").replace("__VERSION__", stamp)
     return Response(script, media_type="text/javascript",
                     headers={"Cache-Control": "no-cache"})
 

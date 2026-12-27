@@ -1,5 +1,7 @@
 """The browser extension's API: novels from NovelUpdates pages, chapters sent as displayed."""
 
+import pytest
+
 from .conftest import FIXTURES, PARA, build_wacz
 from .test_app import client  # noqa: F401  (fixture)
 
@@ -16,7 +18,7 @@ def page(n: int, extra: str = "", title: str | None = None) -> str:
 
 
 def test_create_novel_from_novelupdates_and_add_chapters(client):  # noqa: F811
-    nu = (FIXTURES / "nu_series.html").read_text()
+    nu = (FIXTURES / "nu_series.html").read_text(encoding="utf-8")
     r = client.post("/api/novels", json={"novelupdates": {"url": NU_URL, "html": nu}})
     assert r.status_code == 201, r.text
     novel = r.json()["novel"]
@@ -468,8 +470,10 @@ def test_android_folder_is_a_whole_extension():
     import re
 
     root = shelf_dir() / "extension-android"
+    if (root / "popup.js").read_bytes().startswith(b"../extension/"):
+        pytest.skip("this checkout has no symlinks (Git on Windows)")
     for page in ("popup.html", "options.html"):
-        html = (root / page).read_text()
+        html = (root / page).read_text(encoding="utf-8")
         for src in re.findall(r'(?:src|href)="([^":]+\.(?:js|css))"', html):
             assert (root / src).is_file(), f"{page} loads {src}, missing from extension-android/"
     manifest = json.loads((root / "manifest.json").read_text())
