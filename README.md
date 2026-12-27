@@ -269,6 +269,39 @@ these instead, in order of reliability:
 
 You can also edit the title, authors, genres, tags and status by hand.
 
+## Installing on Windows
+
+Download `Shelf-Setup-….exe` from the [latest release](https://github.com/mshamory/Shelf/releases/latest)
+(from the first release after 0.3.0) and run it. It needs 64-bit Windows 10 or 11, and no
+administrator password, Python or Docker. Shelf opens in your browser, and its icon stays next
+to the clock.
+
+The installer isn't signed, so Windows shows "Windows protected your PC": choose *More info*,
+then *Run anyway*. With Smart App Control on, Windows 11 may block it altogether.
+
+The icon's menu opens Shelf and the library folder, and has:
+
+- **Start when I sign in**: starts Shelf with Windows, without opening the browser.
+- **Let my phone connect**: Shelf normally answers only this computer. This lets devices on your
+  network in, with a password that Shelf makes up and shows you. The browser extension then
+  needs it too.
+- **Download version …**: appears when there's a newer release. Shelf asks GitHub once a day; to
+  stop that, quit Shelf and set `"check_updates": false` in `desktop.json` (see below).
+
+Running a newer installer updates Shelf and keeps everything. So does uninstalling, which only
+removes the program:
+
+| Folder | What's in it |
+| --- | --- |
+| `%USERPROFILE%\Shelf Library` | Your `.wacz` and `.epub` files |
+| `%LOCALAPPDATA%\Shelf` | The database (`data`), copies of it from before updates (`backups`), `shelf.log` and `desktop.json` |
+
+For the other settings, such as [machine translation](#machine-translation), put the variables
+in the table below in a file named `.env` in `%LOCALAPPDATA%\Shelf`, one `NAME=value` per line,
+and restart Shelf. The app sets the port and who can connect itself.
+
+`windows/build.ps1` builds the installer.
+
 ## Running with Docker
 
 ```sh
@@ -405,7 +438,7 @@ git tag v0.3.0 && git push origin v0.3.0
 ```
 
 The tag publishes the image as `0.3.0`, `0.3` and `latest` (and `0` from 1.0 on), and creates
-a GitHub release with generated notes, the wheel, the source archive and the browser
+a GitHub release with generated notes, the Windows installer, the wheel, the source archive and the browser
 extensions (desktop and Android). A tag with a suffix, like `v0.3.0-rc1`, is marked as a pre-release.
 
 Only a release shows its plain number (in the footer, `/healthz` and the browser
