@@ -111,7 +111,7 @@ def test_only_this_computer_unless_the_phone_may_connect(tmp_path, monkeypatch):
     password = settings.password.get_secret_value()
     assert len(password) == 14 and settings.allowed_hosts == ""
     assert desktop.Options.load(app.options_file).phone_password == password
-    assert password in app.phone_message()
+    assert ("Password", password) in app.phone_window()["rows"]
     app.apply_access()
     assert settings.password.get_secret_value() == password  # the same one next time
 
@@ -123,7 +123,7 @@ def test_only_this_computer_unless_the_phone_may_connect(tmp_path, monkeypatch):
     app.options.phone = True
     app.apply_access()
     assert settings.password.get_secret_value() == "mine"
-    assert "mine" not in app.phone_message()
+    assert "mine" not in str(app.phone_window()) and "SHELF_PASSWORD" in app.phone_window()["note"]
 
 
 def test_the_server_starts_stops_and_starts_again(client, tmp_path, monkeypatch):  # noqa: F811
@@ -165,3 +165,33 @@ def test_one_copy_runs_and_quits_when_asked():
     assert desktop.ask_to_quit(10, **names)
     waiting.join(5)
     assert not desktop.is_running(names["mutex"])
+
+
+@windows_only
+@pytest.mark.parametrize("way", ["button", "escape", "corner"])
+def test_the_window_copies_and_closes(tmp_path, way):
+    import subprocess
+
+    from shelf.desktop_window import InfoWindow
+
+    app = desktop.App(tmp_path)
+    app.options.phone_password = f"pass-word-{way}"
+    window = InfoWindow(**app.phone_window())
+    root, closed = window.root, []
+    root.bind("<Destroy>", lambda e: closed.append(True), add=True)
+    window.copy_buttons["Password"].invoke()
+    assert window.copy_buttons["Password"].cget("text") == "Copied"
+    if way == "button":
+        root.after(300, window.close_button.invoke)
+    elif way == "escape":
+        root.after(300, lambda: (root.focus_force(), root.event_generate("<Escape>")))
+    else:
+        root.after(300, lambda: root.tk.call(*root.tk.splitlist(
+            root.protocol("WM_DELETE_WINDOW") or "destroy .")))
+    root.after(10_000, root.quit)  # rather than hang
+    window.show()
+    assert closed, "it stayed open"
+    # The password can still be pasted once the window has gone.
+    pasted = subprocess.run(["powershell", "-NoProfile", "-Command", "Get-Clipboard"],
+                            capture_output=True, text=True, timeout=30).stdout.strip()
+    assert pasted == f"pass-word-{way}"

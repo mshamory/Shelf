@@ -4,6 +4,7 @@ stays in the notification area (the "tray"). windows/ turns this into Shelf.exe.
     Shelf.exe               start Shelf and open it; if it's running, just open it
     Shelf.exe --background  start without opening the browser (when you sign in to Windows)
     Shelf.exe --quit        stop the running Shelf and wait until it has (the installer)
+    Shelf.exe --phone-window, --port-window  show an address (Shelf starts these itself)
 
 Everything but the library is in %LOCALAPPDATA%\\Shelf: the database (data/), its copies from
 before updates (backups/), shelf.log, desktop.json (what the tray menu changes) and, for
@@ -22,6 +23,7 @@ import re
 import secrets
 import socket
 import sqlite3
+import subprocess
 import sys
 import threading
 import time
@@ -327,6 +329,8 @@ class App:
         self.icon = None
         self.update: str | None = None
         self.port_changed = False
+        self.failed = False
+        self.window: subprocess.Popen | None = None
         self.done = threading.Event()
         self._own_password = None  # set by the user with SHELF_PASSWORD
         self._own_names = ""  # ...and SHELF_ALLOWED_HOSTS
@@ -427,24 +431,41 @@ class App:
     def toggle_start_at_sign_in(self, *_) -> None:
         set_start_at_sign_in(not starts_at_sign_in())
 
-    def phone_message(self) -> str:
+    def show_window(self, which: str) -> None:
+        """Open one of the windows below, in its own process, in place of the one before."""
+        self.close_window()
+        command = [sys.executable] if getattr(sys, "frozen", False) else \
+            [sys.executable, "-m", "shelf.desktop"]
+        self.window = subprocess.Popen([*command, f"--{which}-window"])
+
+    def close_window(self) -> None:
+        if self.window is not None and self.window.poll() is None:
+            self.window.terminate()
+            self.window.wait(5)
+
+    def phone_window(self) -> dict:
         address = network_address()
-        where = f"http://{address}:{self.options.port}" if address else \
-            "(this computer isn't on a network right now)"
-        password = "the one you set with SHELF_PASSWORD" if self._own_password else \
-            self.options.phone_password
-        return (f"On your phone, on the same Wi-Fi, open:\n\n{where}\n\nPassword: {password}\n\n"
-                "If Windows asks, allow Shelf on private networks. Shelf now asks for the "
-                "password on this computer too, and the browser extension needs it under "
-                "Settings.")
+        rows = [("Address", f"http://{address}:{self.options.port}")] if address else []
+        if not self._own_password:
+            rows.append(("Password", self.options.phone_password))
+        return {
+            "title": "Shelf on your phone", "rows": rows,
+            "intro": "On your phone, on the same Wi-Fi, open this address in the browser."
+                     if address else "This computer isn't on a network right now.",
+            "note": ("The password is the one you set with SHELF_PASSWORD. "
+                     if self._own_password else "")
+                    + "If Windows asks, allow Shelf on private networks.\n\nShelf now asks for the "
+                      "password on this computer too, and the browser extension needs it under "
+                      "Settings."}
 
-    def port_message(self) -> str:
-        return ("Another program is using the address Shelf had, so Shelf moved to:\n\n"
-                f"{self.url}\n\nIf you use the browser extension, enter that address under its "
-                "Settings.")
+    def port_window(self) -> dict:
+        return {
+            "title": "Shelf has a new address", "rows": [("Address", self.url.rstrip("/"))],
+            "intro": "Another program is using the address Shelf had, so Shelf moved.",
+            "note": "If you use the browser extension, enter this address under its Settings."}
 
-    def show_phone_address(self, *_) -> None:
-        show_message(self.phone_message())
+    def show_phone_window(self, *_) -> None:
+        self.show_window("phone")
 
     def toggle_phone(self, *_) -> None:
         self.options.phone = not self.options.phone
@@ -454,10 +475,13 @@ class App:
             self.start_server()
         except Exception:
             log.exception("Couldn't restart Shelf")
-            self.fail()
+            self.failed = True  # run() says so, once the menu is gone
+            self.quit()
             return
         if self.options.phone:
-            self.show_phone_address()
+            self.show_phone_window()
+        else:
+            self.close_window()
 
     def open_download(self, *_) -> None:
         webbrowser.open(RELEASES_PAGE)
@@ -467,10 +491,9 @@ class App:
         if self.icon is not None:
             self.icon.stop()
 
-    def fail(self) -> None:
+    def say_failed(self) -> None:
         show_message("Shelf couldn't start.\n\nWhat went wrong is at the end of this file:\n"
                      f"{self.folder / 'shelf.log'}", error=True)
-        self.quit()
 
     def make_icon(self):
         import pystray
@@ -486,7 +509,7 @@ class App:
                  checked=lambda _: starts_at_sign_in()),
             item("Let my phone connect", self.toggle_phone,
                  checked=lambda _: self.options.phone),
-            item("Show the phone's address and password", self.show_phone_address,
+            item("Show the phone's address and password", self.show_phone_window,
                  visible=lambda _: self.options.phone),
             pystray.Menu.SEPARATOR,
             item(lambda _: f"Download version {self.update}", self.open_download,
@@ -523,15 +546,14 @@ class App:
         except Exception:
             log.exception("Couldn't start Shelf")
             self.stop_server()
-            self.fail()
+            self.say_failed()
             return 1
         if self.only_copy is not None:
             threading.Thread(target=self.watch_for_quit, daemon=True).start()
         if open_browser:
             self.open()
             if self.port_changed:  # shown once: the new port is remembered
-                threading.Thread(target=show_message, args=(self.port_message(),),
-                                 daemon=True).start()
+                self.show_window("port")
         try:
             self.icon = self.make_icon()
             self.icon.run(setup=self.icon_ready)
@@ -540,9 +562,12 @@ class App:
             log.exception("Couldn't show Shelf's icon")
             self.done.wait()
         self.done.set()
+        self.close_window()  # it would keep the installer from replacing files
         self.stop_server()
         log.info("Shelf has stopped")
-        return 0
+        if self.failed:
+            self.say_failed()
+        return int(self.failed)
 
 
 def set_up_logging(folder: Path) -> None:
@@ -571,16 +596,32 @@ def open_running(folder: Path) -> int:
     return 1
 
 
+def show_info_window(which: str) -> int:
+    from .desktop_window import InfoWindow
+
+    app = App(home())
+    prepare_environment(app.folder)
+    from .config import settings
+
+    app._own_password = settings.password
+    InfoWindow(**(app.phone_window() if which == "phone" else app.port_window())).show()
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="Shelf")
     parser.add_argument("--background", action="store_true")
     parser.add_argument("--quit", action="store_true")
+    parser.add_argument("--phone-window", action="store_true")
+    parser.add_argument("--port-window", action="store_true")
     args = parser.parse_args(argv)
     if sys.platform != "win32":
         print("This is Shelf's Windows app. Here, run: shelf", file=sys.stderr)
         return 2
     if args.quit:
         return 0 if ask_to_quit() else 1
+    if args.phone_window or args.port_window:
+        return show_info_window("phone" if args.phone_window else "port")
     folder = home()
     only_copy = OnlyCopy()
     if not only_copy.first:

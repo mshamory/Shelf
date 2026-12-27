@@ -31,7 +31,7 @@ if find_spec("dateparser"):
     hidden += collect_submodules("dateparser.data")
 
 a = Analysis(["shelf_app.py"], datas=datas, hiddenimports=hidden,
-             excludes=["tkinter", "pytest", "IPython"])
+             excludes=["pytest", "IPython"])
 pyz = PYZ(a.pure)
 exe = EXE(pyz, a.scripts, exclude_binaries=True, name="Shelf", icon=str(icon), console=False,
           upx=False)

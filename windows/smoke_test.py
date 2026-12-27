@@ -4,6 +4,7 @@
 
 It really installs it, for the current Windows user, so it only runs on a CI machine."""
 
+import ctypes
 import http.client
 import io
 import json
@@ -13,6 +14,7 @@ import sys
 import time
 import winreg
 import zipfile
+from ctypes import wintypes
 from pathlib import Path
 
 LOCAL = Path(os.environ["LOCALAPPDATA"])
@@ -108,6 +110,21 @@ def main(setup: Path) -> None:
     print("5. Quit")
     assert subprocess.run([EXE, "--quit"], timeout=60).returncode == 0
     assert process.wait(10) == 0
+
+    print("   The phone's window opens and closes")
+    options["phone_password"] = "abcd-efgh-jkmn"
+    (DATA / "desktop.json").write_text(json.dumps(options), encoding="utf-8")
+    window = subprocess.Popen([EXE, "--phone-window"])
+    user32 = ctypes.WinDLL("user32")
+    user32.FindWindowW.restype = wintypes.HWND
+    user32.PostMessageW.argtypes = [wintypes.HWND, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM]
+    deadline = time.monotonic() + 30
+    while not (hwnd := user32.FindWindowW(None, "Shelf on your phone")):
+        assert window.poll() is None and time.monotonic() < deadline, "no window"
+        time.sleep(0.2)
+    time.sleep(1)
+    user32.PostMessageW(hwnd, 0x0010, 0, 0)  # WM_CLOSE, what the X sends
+    assert window.wait(10) == 0
 
     print("6. Uninstall while it's running")
     process = start()
