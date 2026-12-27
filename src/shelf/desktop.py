@@ -627,11 +627,10 @@ def main(argv: list[str] | None = None) -> int:
     if not only_copy.first:
         only_copy.close()  # or this one would keep the name taken
         return 0 if args.background else open_running(folder)
-    try:
-        set_up_logging(folder)
-        return App(folder, only_copy).run(open_browser=not args.background)
-    finally:
-        only_copy.close()
+    # Never closed here: Windows does it when the process has ended, which is when the installer
+    # can replace its files.
+    set_up_logging(folder)
+    return App(folder, only_copy).run(open_browser=not args.background)
 
 
 if __name__ == "__main__":

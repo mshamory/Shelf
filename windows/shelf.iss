@@ -56,6 +56,27 @@ begin
     'Software\Microsoft\Windows\CurrentVersion\Uninstall\{7D2B7C52-9C0E-4E0B-8F5B-5B1D4A6C3E21}_is1');
 end;
 
+// Whether Shelf.exe can be replaced: it can't until its process has quite ended.
+function WaitUntilFree(FileName: String): Boolean;
+var
+  I: Integer;
+  Stream: TFileStream;
+begin
+  Result := False;
+  for I := 1 to 75 do
+  begin
+    try
+      Stream := TFileStream.Create(FileName, fmOpenReadWrite or fmShareExclusive);
+      Stream.Free;
+      Result := True;
+    except
+      Sleep(200);
+    end;
+    if Result then
+      Exit;
+  end;
+end;
+
 function StopShelf: Boolean;
 var
   Code: Integer;
@@ -63,7 +84,8 @@ begin
   Result := True;
   if FileExists(ExpandConstant('{app}\Shelf.exe')) then
     Result := Exec(ExpandConstant('{app}\Shelf.exe'), '--quit', '', SW_HIDE,
-      ewWaitUntilTerminated, Code) and (Code = 0);
+      ewWaitUntilTerminated, Code) and (Code = 0)
+      and WaitUntilFree(ExpandConstant('{app}\Shelf.exe'));
 end;
 
 function PrepareToInstall(var NeedsRestart: Boolean): String;
