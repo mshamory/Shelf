@@ -127,9 +127,10 @@ def back_up(database: Path, folder: Path, version: str) -> Path | None:
             contextlib.closing(sqlite3.connect(partial)) as dst:
         src.backup(dst)
     partial.replace(target)
-    copies = sorted(folder.glob("shelf-before-update-from-*.db"),
+    # Never this copy, even if the clock was turned back since the others were made.
+    others = sorted((p for p in folder.glob("shelf-before-update-from-*.db") if p != target),
                     key=lambda p: p.stat().st_mtime, reverse=True)
-    for old in copies[BACKUPS_KEPT:]:
+    for old in others[BACKUPS_KEPT - 1:]:
         old.unlink(missing_ok=True)
     return target
 
