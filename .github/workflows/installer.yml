@@ -1,0 +1,62 @@
+name: Windows installer
+
+# Builds Shelf-Setup-<version>.exe and tries it: install, use, update, uninstall. Pull requests
+# that touch it get it as an artifact; release.yml attaches it to releases. It isn't signed.
+on:
+  pull_request:
+    paths: [windows/**, src/shelf/desktop.py, src/shelf/__main__.py, pyproject.toml, uv.lock, hatch_build.py, .github/workflows/installer.yml]
+  workflow_dispatch:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  wheel:
+    # On Linux: Git on Windows can write the links in extension-android/ as text.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v7
+      - run: uv build --wheel
+        env:  # shown in the app (see hatch_build.py)
+          SHELF_BUILD_COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
+          SHELF_BUILD_TAG: ${{ github.ref_type == 'tag' && github.ref_name || '' }}
+      - uses: actions/upload-artifact@v7
+        with:
+          name: windows-wheel
+          path: dist/*.whl
+          if-no-files-found: error
+
+  installer:
+    needs: wheel
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v7
+        with:
+          enable-cache: true
+          cache-dependency-glob: |
+            uv.lock
+            windows/requirements.txt
+      - uses: actions/download-artifact@v8
+        with:
+          name: windows-wheel
+          path: wheel
+      - name: Build
+        shell: pwsh
+        run: windows\build.ps1 -Wheel (Get-Item wheel\*.whl).FullName
+      - name: Install, use, update and uninstall it
+        shell: pwsh
+        run: uv run --no-project --python 3.14 python windows\smoke_test.py (Get-Item dist\Shelf-Setup-*.exe).FullName
+      - name: Checksum
+        shell: pwsh
+        run: |
+          $setup = Get-Item dist\Shelf-Setup-*.exe
+          "$((Get-FileHash $setup -Algorithm SHA256).Hash.ToLower())  $($setup.Name)" | Set-Content -NoNewline "$setup.sha256"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: windows-installer
+          path: dist/Shelf-Setup-*
+          if-no-files-found: error
