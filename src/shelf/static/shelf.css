@@ -604,3 +604,9 @@ body.reader { background: var(--reader-bg); }
   .offline-table td:first-child { grid-column: 1 / -1; font-weight: 600; }
   .offline-table td:nth-child(2) { grid-column: 1 / -1; }
 }
+
+/* Pages of a long chapter list */
+.chapter-pages { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: .5rem; margin: .75rem 0; }
+.chapter-pages form { margin: 0; }
+.chapter-pages select { width: auto; margin: 0; padding-block: .3rem; font-size: .875rem; }
+.chapter-pages [rel="next"] svg { margin: 0 0 0 .35rem; }

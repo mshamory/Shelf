@@ -1,6 +1,6 @@
 from datetime import UTC, datetime
 
-from sqlalchemy import JSON, Column, Text, event
+from sqlalchemy import JSON, Column, Index, Text, event
 from sqlmodel import Field, Relationship, Session, SQLModel, create_engine
 
 from .config import settings
@@ -65,6 +65,11 @@ class Novel(SQLModel, table=True):
 
 
 class Chapter(SQLModel, table=True):
+    # The library's missing-chapter check and chapter counts read only these columns; with
+    # them in an index SQLite doesn't step over each row's text (stored before them).
+    __table_args__ = (Index("ix_chapter_numbers", "novel_id", "hidden", "season",
+                            "season_label", "number", "number_end"),)
+
     id: int | None = Field(default=None, primary_key=True)
     novel_id: int = Field(foreign_key="novel.id", index=True)
     position: int = Field(index=True)  # 0-based reading order
@@ -266,6 +271,10 @@ def init_db() -> None:
     SQLModel.metadata.create_all(engine)
     with engine.begin() as conn:
         added = _add_missing_columns(conn)
+        # create_all makes indexes only with their tables: add ones introduced since.
+        for table in SQLModel.metadata.sorted_tables:
+            for index in table.indexes:
+                index.create(conn, checkfirst=True)
         if "chapter.auto_title" in added:
             # Existing chapters: what we have now is what was detected.
             conn.exec_driver_sql(

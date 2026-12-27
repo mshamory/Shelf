@@ -295,8 +295,23 @@
   </form>
   {% endif %}
   {% endif %}
+{% macro page_nav() %}{% if pages %}
+  <nav class="chapter-pages" aria-label="Pages of the chapter list">
+    {% set base = '/novel/' ~ novel.id ~ ('?hidden=1&' if show_hidden else '?') %}
+    {% if page > 1 %}<a role="button" class="ghost small" href="{{ base }}page={{ page - 1 }}" rel="prev">{{ icon("arrow-left", 15) }}Previous</a>{% endif %}
+    <form method="get" action="/novel/{{ novel.id }}">
+      {% if show_hidden %}<input type="hidden" name="hidden" value="1">{% endif %}
+      <select name="page" aria-label="Chapters" onchange="this.form.submit()">
+        {% for label in pages %}<option value="{{ loop.index }}"{% if loop.index == page %} selected{% endif %}>{{ label }}</option>{% endfor %}
+      </select>
+      <noscript><button type="submit" class="small secondary">Go</button></noscript>
+    </form>
+    {% if page < pages|length %}<a role="button" class="ghost small" href="{{ base }}page={{ page + 1 }}" rel="next">Next{{ icon("arrow-right", 15) }}</a>{% endif %}
+  </nav>
+{% endif %}{% endmacro %}
+  {{ page_nav() }}
   <ol class="chapters{% if show_hidden %} editing{% endif %}">
-    {% for c in chapters %}
+    {% for c in page_chapters %}
     {% if c.season_label and (loop.first or loop.previtem.season_label != c.season_label) %}
     <li class="season-heading" id="season-{{ c.season }}"><h4>{{ c.season_label }}</h4></li>
     {% endif %}
@@ -360,11 +375,12 @@
       {% endif %}
     </li>
     {% endfor %}
-    {% for g in gaps_before.get(None, []) %}
+    {% for g in (gaps_before.get(None, []) if page == (pages|length or 1) else []) %}
     <li class="missing missing-{{ g.reason or 'absent' }}" title="Chapter{{ 's' if g.size > 1 }} {{ g.label }}: {{ g.description }}">
       <span>Missing: chapter{{ 's' if g.size > 1 }} {{ g.label }} <small>({{ g.description }})</small></span>
     </li>
     {% endfor %}
   </ol>
+  {{ page_nav() }}
 </section>
 {% endblock %}

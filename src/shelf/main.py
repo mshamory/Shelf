@@ -174,24 +174,58 @@ def visible_chapters(session: Session, novel_id: int, include_hidden: bool = Fal
                Chapter.origin, Chapter.duplicate).where(Chapter.novel_id == novel_id)
     if not include_hidden:
         q = q.where(Chapter.hidden == False)  # noqa: E712
-    return session.exec(q.order_by(Chapter.position)).all()
+    # Rows without the ORM's bookkeeping: a novel can have thousands of chapters.
+    return session.connection().execute(q.order_by(Chapter.position)).all()
 
 
-def novel_gaps(session: Session, novel_id: int | None = None):
-    """Missing-chapter gaps per novel. Hidden chapters don't count: a chapter hidden as the
-    wrong page or a bad copy leaves its number missing."""
+def novel_gaps(session: Session, novel_id: int | None = None,
+               novel_ids: list[int] | None = None):
+    """Missing-chapter gaps per novel (one, some or all). Hidden chapters don't count: a
+    chapter hidden as the wrong page or a bad copy leaves its number missing."""
     q = select(Chapter.novel_id, Chapter.season, Chapter.season_label, Chapter.number,
                Chapter.number_end).where(Chapter.hidden == False)  # noqa: E712
     nq = select(Novel.id, Novel.unreadable_chapters)
     if novel_id is not None:
-        q = q.where(Chapter.novel_id == novel_id)
-        nq = nq.where(Novel.id == novel_id)
+        novel_ids = [novel_id]
+    if novel_ids is not None:
+        q = q.where(col(Chapter.novel_id).in_(novel_ids))
+        nq = nq.where(col(Novel.id).in_(novel_ids))
     rows: dict[int, list] = {}
-    for nid, season, label, number, end in session.exec(q).all():
+    # Plain tuples: every chapter of the library can pass through here.
+    for nid, season, label, number, end in session.connection().execute(q).all():
         rows.setdefault(nid, []).append((season, label, number, end))
     unreadable = {nid: {int(k): v for k, v in (u or {}).items()}
                   for nid, u in session.exec(nq).all()}
     return {nid: find_season_gaps(r, unreadable.get(nid)) for nid, r in rows.items()}
+
+
+# Missing chapters per novel for the library, with a summary of the shown chapters'
+# numbers they were worked out from: {novel id: (summary, count)}.
+_missing_cache: dict[int, tuple[tuple, int]] = {}
+
+
+def missing_counts(session: Session) -> dict[int, int]:
+    """Missing chapters per novel. Working out the gaps of every novel means reading every
+    chapter of the library, so it's done again only for novels whose shown chapters'
+    numbers, sections or unreadable chapters changed (summed up in SQL, from an index)."""
+    num = func.coalesce(Chapter.number, -1.0)
+    season = func.coalesce(Chapter.season, -1)
+    summaries = {nid: tuple(rest) for nid, *rest in session.connection().execute(
+        select(Chapter.novel_id, func.count(), func.min(num), func.max(num), func.total(num),
+               func.total(num * num), func.total(num * num * num), func.total(Chapter.number_end), func.total(season * (num + 2)),
+               func.total(func.length(Chapter.season_label) * (season + 2)))
+        .where(Chapter.hidden == False)  # noqa: E712
+        .group_by(Chapter.novel_id)).all()}
+    for nid, unreadable in session.exec(select(Novel.id, Novel.unreadable_chapters)).all():
+        if nid in summaries:
+            summaries[nid] += (tuple(sorted((unreadable or {}).items())),)
+    stale = [nid for nid, key in summaries.items()
+             if _missing_cache.get(nid, (None,))[0] != key]
+    if stale:
+        gaps = novel_gaps(session, novel_ids=stale)
+        for nid in stale:
+            _missing_cache[nid] = (summaries[nid], missing_count(gaps.get(nid, [])))
+    return {nid: _missing_cache[nid][1] for nid in summaries if _missing_cache[nid][1]}
 
 
 # -- library ---------------------------------------------------------------
@@ -218,7 +252,7 @@ def shown_counts(session: Session) -> dict[int, int]:
 def library(request: Request, session: SessionDep, q: str = "", sort: str = "recent",
             status: str = ""):
     counts = shown_counts(session)
-    missing = {nid: missing_count(g) for nid, g in novel_gaps(session).items()}
+    missing = missing_counts(session)
     novels = list(session.exec(select(Novel)).all())
     if q:
         novels = [n for n in novels if matches(n, q)]
@@ -242,12 +276,12 @@ def library(request: Request, session: SessionDep, q: str = "", sort: str = "rec
     else:
         novels.sort(key=lambda n: (n.last_read_at or n.added_at), reverse=True)
 
-    progress = {}
-    for n in novels:
-        if n.last_chapter_id:
-            ch = session.get(Chapter, n.last_chapter_id)
-            if ch:
-                progress[n.id] = ch
+    # Your place in each novel: its id and title (not the chapter's text).
+    places = {row.id: row for row in session.exec(
+        select(Chapter.id, Chapter.title).where(col(Chapter.id).in_(
+            [n.last_chapter_id for n in novels if n.last_chapter_id]))).all()}
+    progress = {n.id: places[n.last_chapter_id] for n in novels
+                if n.last_chapter_id in places}
     # Continue reading: the novels read last that have chapters left, on the unfiltered
     # library. Finished and dropped novels aren't offered.
     resume = [] if q or status else sorted(
@@ -427,8 +461,26 @@ async def upload_pages(session: SessionDep, novel_id: int, files: list[UploadFil
 # -- novel -------------------------------------------------------------------
 
 
+# Chapters listed per page of a novel's chapter list: a long list is slow to build and to
+# show, more so the editing one.
+CHAPTER_PAGE = 200
+
+
+def chapter_page_label(chapters) -> str:
+    """What a page of the chapter list holds: its chapter numbers, or else positions."""
+    first, end = chapters[0], chapters[-1]
+    if first.number is None or end.number is None:
+        return f"{first.position + 1}–{end.position + 1}"
+    label = (f"{format_chapter_number(first.number)}–"
+             f"{format_chapter_number(end.number)}")
+    return f"{label} ({first.season_label})" if first.season_label else label
+
+
 @app.get("/novel/{novel_id}", response_class=HTMLResponse)
-def novel_page(request: Request, session: SessionDep, novel_id: int, hidden: bool = False):
+def novel_page(request: Request, session: SessionDep, novel_id: int, hidden: bool = False,
+               page: int = 0, at: int | None = None):
+    """page counts from 1. Without one, the list opens on the page with chapter `at`, or
+    else with your place."""
     novel = get_novel(session, novel_id)
     chapters = visible_chapters(session, novel_id, include_hidden=hidden)
     hidden_count = session.exec(
@@ -442,10 +494,21 @@ def novel_page(request: Request, session: SessionDep, novel_id: int, hidden: boo
     main = [c for c in chapters if c.number is not None and c.season != SIDE_SEASON]
     first_season = min((c.season or 0 for c in main), default=0)
     numbered = [c.number for c in main if (c.season or 0) == first_season]
+    pages = [chapters[i:i + CHAPTER_PAGE] for i in range(0, len(chapters), CHAPTER_PAGE)]
+    if not 1 <= page <= len(pages):
+        # The page with chapter `at` or your place, or where it would be if it's hidden.
+        want = (session.exec(select(Chapter.position).where(
+            Chapter.id == at, Chapter.novel_id == novel_id)).first() if at else None)
+        if want is None and last:
+            want = last.position
+        page = next((i + 1 for i, p in enumerate(pages)
+                     if want is not None and p[-1].position >= want), 1)
     return templates.TemplateResponse(
         request,
         "novel.html",
         {"novel": novel, "chapters": chapters, "last": last, "show_hidden": hidden,
+         "page": page, "page_chapters": pages[page - 1] if pages else [],
+         "pages": [chapter_page_label(p) for p in pages] if len(pages) > 1 else [],
          "left": left, "new": new_count(novel, left), "statuses": STATUSES,
          "words_left": words_left, "words_total": sum(c.word_count for c in shown),
          "titles": translate.kept_titles(session, novel.id) if novel.translate else {},
@@ -647,7 +710,11 @@ def delete_chapter(session: SessionDep, chapter_id: int):
     if ch is None:
         raise HTTPException(404)
     novel = get_novel(session, ch.novel_id)
-    back = f"/novel/{novel.id}?hidden=1"
+    # Back to the same page of the list: the one with the chapter before.
+    near = session.exec(select(Chapter.id).where(
+        Chapter.novel_id == novel.id, Chapter.position < ch.position)
+        .order_by(Chapter.position.desc())).first()
+    back = f"/novel/{novel.id}?hidden=1" + (f"&at={near}#ch-{near}" if near else "")
     if ch.origin != "browser" and not wacz_archive(novel):
         return flash_redirect(back, "Chapters from an e-book can't be deleted; hide them instead",
                               error=True)
@@ -704,7 +771,7 @@ def toggle_hidden(session: SessionDep, chapter_id: int):
     ch.hidden = not ch.hidden
     keep_new(session, novel, before)
     session.commit()
-    return flash_redirect(f"/novel/{ch.novel_id}?hidden=1#ch-{ch.id}")
+    return flash_redirect(f"/novel/{ch.novel_id}?hidden=1&at={ch.id}#ch-{ch.id}")
 
 
 CHAPTER_NUMBER_RE = re.compile(
@@ -775,7 +842,7 @@ def edit_chapter(
     ch = session.get(Chapter, chapter_id)
     if ch is None:
         raise HTTPException(404)
-    back = f"/novel/{ch.novel_id}?hidden=1#ch-{ch.id}"
+    back = f"/novel/{ch.novel_id}?hidden=1&at={ch.id}#ch-{ch.id}"
     novel = get_novel(session, ch.novel_id)
     new_before = new_chapters(session, novel)
     if reset:
@@ -875,6 +942,11 @@ def reader(request: Request, session: SessionDep, chapter_id: int, original: boo
     prev_id = ids[idx - 1] if idx else None
     next_id = ids[idx + 1] if idx is not None and idx + 1 < len(ids) else None
     resume = novel.last_position if novel.last_chapter_id == ch.id else 0.0
+    # Jump to chapter: the chapters of this one's page of the chapter list, and the first
+    # chapter of each other page.
+    pages = [toc[i:i + CHAPTER_PAGE] for i in range(0, len(toc), CHAPTER_PAGE)]
+    here = idx // CHAPTER_PAGE if idx is not None else None
+    jumps = [(p[0].id, chapter_page_label(p)) for p in pages]
     rules = compile_rules(trim_rules(session, novel.id))
     content, trimmed = ch.content_html, 0
     if rules and not original:
@@ -911,8 +983,12 @@ def reader(request: Request, session: SessionDep, chapter_id: int, original: boo
     return templates.TemplateResponse(
         request,
         "reader.html",
-        {"novel": novel, "chapter": ch, "toc": toc, "index": idx, "prev_id": prev_id,
-         "next_id": next_id, "resume": resume, "gaps_ahead": gaps_ahead,
+        {"novel": novel, "chapter": ch, "toc_total": len(toc), "index": idx,
+         "toc": pages[here] if here is not None else toc,
+         "toc_before": jumps[:here] if here is not None else [],
+         "toc_after": jumps[here + 1:] if here is not None else [],
+         "prev": toc[idx - 1] if prev_id else None, "next": toc[idx + 1] if next_id else None,
+         "prev_id": prev_id, "next_id": next_id, "resume": resume, "gaps_ahead": gaps_ahead,
          "content": content, "trimmed": trimmed, "original": original,
          "translated_by": translated_by, "translate_error": translate_error, "title": title,
          "titles": translate.kept_titles(session, novel.id) if translated_by else {},
