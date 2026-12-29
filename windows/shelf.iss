@@ -180,17 +180,10 @@ begin
         Left := Left + #13#10 + LibraryFolder;
       if not DataGone then
         Left := Left + #13#10 + DataFolder;
-      if not UninstallSilent then
-      begin
-        if Left = '' then
-          MsgBox('Shelf and its data are removed.', mbInformation, MB_OK)
-        else
-          MsgBox('Shelf is removed, but some files are in use and couldn''t be deleted. They are in:'
+      { Otherwise Inno Setup's own message, that Shelf is removed, says enough. }
+      if (Left <> '') and not UninstallSilent then
+        MsgBox('Shelf is removed, but some files are in use and couldn''t be deleted. They are in:'
             + #13#10 + Left, mbError, MB_OK);
-      end;
-    end
-    else if not UninstallSilent then
-      MsgBox('Shelf is removed. Your books and reading progress are still here:'
-        + #13#10#13#10 + LibraryFolder + #13#10 + DataFolder, mbInformation, MB_OK);
+    end;
   end;
 end;
