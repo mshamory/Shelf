@@ -186,8 +186,9 @@ To install, download the extension from the link at the bottom of any Shelf page
   unpacked* and select the unzipped folder.
 - **Firefox**: open `about:debugging#/runtime/this-firefox` and choose *Load Temporary
   Add-on…* with the `manifest.json` file. This lasts until Firefox restarts. For a permanent
-  install, download the signed `shelf-capture-….xpi` from a
-  [release](https://github.com/mshamory/Shelf/releases/latest) and open it in Firefox (or
+  install, use *Extension for Firefox* at the bottom of any Shelf page (`/extension.xpi`, in
+  the container image and Windows app of a release), or the signed `shelf-capture-….xpi` from
+  a [release](https://github.com/mshamory/Shelf/releases/latest), and open it in Firefox (or
   drop it on `about:addons`).
 
 Open the extension (or press Alt+Shift+S) and set Shelf's address under *Settings*. The same
@@ -216,13 +217,15 @@ instead of being added again.
 
 Firefox for Android installs only signed add-ons from a file. Each release has one:
 
-1. Download `shelf-capture-android-….xpi` from a
-   [release](https://github.com/mshamory/Shelf/releases/latest) on the phone.
+1. On the phone, download *Extension for Android* from the bottom of any Shelf page
+   (`/extension-android.xpi` in a release's container image or Windows app), or
+   `shelf-capture-android-….xpi` from a [release](https://github.com/mshamory/Shelf/releases/latest).
 2. In Firefox, open *Settings* → *About Firefox* and tap the Firefox logo five times. Then go
    back to *Settings*, choose *Install add-on from file* and pick the `.xpi`.
 
-The unsigned extension is at *Extension for Android* at the bottom of any Shelf page
-(`/extension-android.zip`) and in each release (`shelf-capture-android-v….zip`). To sign a
+The unsigned extension is always at `/extension-android.zip` (the footer's *Extension for
+Android* in a build without the signed one) and in each release
+(`shelf-capture-android-v….zip`). To sign a
 copy you changed, upload it at [addons.mozilla.org/developers](https://addons.mozilla.org/developers/)
 and choose *On your own*, or run `web-ext sign --channel unlisted`.
 
@@ -455,6 +458,12 @@ before is downloaded again instead, so **change an extension's version when you 
 it**: addons.mozilla.org signs each version once. Signing needs an addons.mozilla.org API
 key in the repository secrets `MOZ_JWT_ISSUER` and `MOZ_JWT_SECRET` (from *Tools* → *Manage
 API Keys* on addons.mozilla.org); without them the release has only the unsigned zips.
+
+The add-ons are signed first, so the release's wheel, Windows installer and container image
+bundle them, and Shelf's footer offers them (`/extension.xpi`, `/extension-android.xpi`).
+The image is built once the release is out. The `edge` image and other builds bundle the
+signed add-ons a release has for their extension versions, and offer an extension whose
+version hasn't been released yet unsigned.
 
 Only a release shows its plain number (in the footer, `/healthz` and the browser
 extension). Anything else shows the commit it was built from, like `0.2.0+g359f7ea`, with

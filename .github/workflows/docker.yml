@@ -1,14 +1,15 @@
 name: Container image
 
-# master → ghcr.io/<owner>/shelf:edge; a v1.2.3 tag → :1.2.3, :1.2, :1 and :latest.
-# Pull requests build the image without publishing it.
+# master → ghcr.io/<owner>/shelf:edge; a v1.2.3 tag → :1.2.3, :1.2, :1 and :latest (built by
+# release.yml once the release is out). Pull requests build the image without publishing it.
+# Each bundles the add-ons signed for Firefox that a release has for its extension versions.
 on:
   push:
     branches: [master]
-    tags: ["v*.*.*"]
   pull_request:
-    paths: [Dockerfile, .dockerignore, pyproject.toml, uv.lock, hatch_build.py, .github/workflows/docker.yml]
+    paths: [Dockerfile, .dockerignore, pyproject.toml, uv.lock, hatch_build.py, .github/workflows/docker.yml, .github/scripts/fetch_signed_addons.sh]
   workflow_dispatch:
+  workflow_call:
 
 permissions:
   contents: read
@@ -20,7 +21,8 @@ concurrency:
 
 jobs:
   test:
-    if: github.event_name != 'pull_request'
+    # A release's image: release.yml has run the tests.
+    if: github.event_name != 'pull_request' && github.ref_type != 'tag'
     uses: ./.github/workflows/ci.yml
 
   image:
@@ -29,6 +31,10 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
+      - name: Bundle the released signed add-ons
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: .github/scripts/fetch_signed_addons.sh
       - uses: docker/setup-qemu-action@v4
       - uses: docker/setup-buildx-action@v4
       - name: Image name

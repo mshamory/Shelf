@@ -4,9 +4,14 @@ name: Windows installer
 # that touch it get it as an artifact; release.yml attaches it to releases. It isn't signed.
 on:
   pull_request:
-    paths: [windows/**, src/shelf/desktop.py, src/shelf/__main__.py, pyproject.toml, uv.lock, hatch_build.py, .github/workflows/installer.yml]
+    paths: [windows/**, src/shelf/desktop.py, src/shelf/__main__.py, pyproject.toml, uv.lock, hatch_build.py, .github/workflows/installer.yml, .github/scripts/fetch_signed_addons.sh]
   workflow_dispatch:
   workflow_call:
+    inputs:
+      signed-addons:
+        description: "Bundle the signed-addons artifact of this run (release.yml)"
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -18,6 +23,16 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: astral-sh/setup-uv@v7
+      - uses: actions/download-artifact@v8
+        if: inputs.signed-addons
+        with:
+          name: signed-addons
+          path: src/shelf/addons
+      - name: Bundle the released signed add-ons
+        if: ${{ !inputs.signed-addons }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: .github/scripts/fetch_signed_addons.sh
       - run: uv build --wheel
         env:  # shown in the app (see hatch_build.py)
           SHELF_BUILD_COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}

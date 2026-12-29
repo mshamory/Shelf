@@ -1,0 +1,3 @@
+# Signed add-ons the release workflows put here to bundle them (see extensions.py).
+*
+!.gitignore
