@@ -145,6 +145,15 @@ th { color: var(--muted); font-weight: 500; font-size: .75rem; letter-spacing: .
 .note { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-lg); padding: 1rem 1.25rem; color: var(--muted); }
 .note + .note { margin-top: 1rem; }
 
+/* downloads */
+.downloads { display: grid; grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr)); gap: 1rem; }
+.dl { display: flex; flex-direction: column; gap: .3rem; background: var(--bg); border: 1px solid var(--line);
+  border-radius: var(--radius-lg); padding: 1.25rem 1.4rem; color: var(--muted); font-size: .9375rem; }
+.dl:hover { text-decoration: none; border-color: var(--line-strong); box-shadow: var(--shadow-sm); }
+.dl strong { font-size: 1rem; }
+.dl strong::after { content: " ↓"; color: var(--accent); }
+.dl .file { margin-top: auto; padding-top: .5rem; font: .8125rem var(--mono); color: var(--accent); overflow-wrap: anywhere; }
+
 footer { padding-block: 2.5rem; color: var(--muted); font-size: .875rem; border-top: 1px solid var(--line); }
 footer .wrap { display: flex; flex-wrap: wrap; gap: .5rem 1.5rem; justify-content: space-between; }
 footer a { color: var(--muted); }
@@ -160,6 +169,7 @@ footer a:hover { color: var(--ink); }
       <a href="#features">Features</a>
       <a href="#screenshots">Screenshots</a>
       <a href="#install">Install</a>
+      <a href="#download">Download</a>
       <a class="gh" href="https://github.com/mshamory/Shelf">GitHub</a>
     </nav>
   </div>
@@ -178,7 +188,7 @@ footer a:hover { color: var(--ink); }
       <a class="btn primary" href="#install">Get started</a>
       <a class="btn" href="https://github.com/mshamory/Shelf">View on GitHub</a>
     </div>
-    <p class="version"><a href="https://github.com/mshamory/Shelf/releases/latest">Latest release</a> · Docker image for amd64 and arm64 · Windows installer</p>
+    <p class="version"><a href="https://github.com/mshamory/Shelf/releases/latest" id="latest">Latest release</a> · Docker image for amd64 and arm64 · Windows installer</p>
     <div class="frame">
       <div class="bar"><i></i><i></i><i></i></div>
       <picture>
@@ -309,7 +319,7 @@ docker run -d --name shelf -p 8000:8000 \
     </div>
 
     <div class="panel" role="tabpanel" id="p-windows" aria-labelledby="t-windows" hidden>
-      <p>Download <code>Shelf-Setup-….exe</code> from the <a href="https://github.com/mshamory/Shelf/releases/latest">latest release</a> (from the first release after 0.3.0) and run it. It needs 64-bit Windows 10 or 11, and no administrator password, Python or Docker.</p>
+      <p><a href="#download">Download the installer</a> (<code>Shelf-Setup-….exe</code>) and run it. It needs 64-bit Windows 10 or 11, and no administrator password, Python or Docker.</p>
       <p>Shelf opens in your browser, and its icon stays next to the clock. Its menu opens the library folder, starts Shelf when you sign in, and lets your phone connect with a password it makes up. The installer isn't signed, so Windows asks first: choose <em>More info</em>, then <em>Run anyway</em>.</p>
     </div>
 
@@ -350,20 +360,20 @@ uv run shelf     <span class="c"># http://localhost:8000, uses ./library and ./d
           <tr><td><code>SHELF_TRUSTED_PROXIES</code></td><td><code>127.0.0.1,::1</code></td></tr>
           <tr><td><code>SHELF_ALLOWED_HOSTS</code></td><td>none</td></tr>
         </table></div>
-        <p class="small">More in the <a href="https://github.com/mshamory/Shelf#running-with-docker">README</a>.</p>
+        <p class="small">What each one does: <a href="https://github.com/mshamory/Shelf/blob/master/guide/installing.md#settings">Settings</a> in the guide.</p>
       </div>
     </div>
 
     <div class="cols">
       <div>
         <h3>The browser extension</h3>
-        <p>Shelf Capture comes with Shelf, and each <a href="https://github.com/mshamory/Shelf/releases/latest">release</a> has it signed for Firefox.</p>
+        <p>Shelf Capture comes with Shelf, and each release has it signed for Firefox (<a href="#download">downloads</a>).</p>
         <ul>
-          <li><strong>Firefox:</strong> open <code>shelf-capture-….xpi</code> from a release in Firefox.</li>
-          <li><strong>Firefox for Android:</strong> download <code>shelf-capture-android-….xpi</code> on the phone, then in Firefox tap the logo in <em>Settings</em> → <em>About Firefox</em> five times and choose <em>Install add-on from file</em> in <em>Settings</em>.</li>
-          <li><strong>Chrome, Edge, Brave:</strong> download it from the <strong>Browser extension</strong> link at the bottom of any Shelf page and unzip it. Open <code>chrome://extensions</code>, turn on Developer mode, choose <em>Load unpacked</em> and pick the folder.</li>
+          <li><strong>Firefox:</strong> open the add-on in Firefox, or use <em>Extension for Firefox</em> at the bottom of any Shelf page.</li>
+          <li><strong>Firefox for Android:</strong> download the Android add-on on the phone, then in Firefox tap the logo in <em>Settings</em> → <em>About Firefox</em> five times and choose <em>Install add-on from file</em> in <em>Settings</em>.</li>
+          <li><strong>Chrome, Edge, Brave:</strong> download the zip and unzip it. Open <code>chrome://extensions</code>, turn on Developer mode, choose <em>Load unpacked</em> and pick the folder.</li>
         </ul>
-        <p>Then set Shelf's address in the extension's <em>Settings</em>.</p>
+        <p>Then set Shelf's address in the extension's <em>Settings</em>. More in the <a href="https://github.com/mshamory/Shelf/blob/master/guide/browser-extension.md">guide</a>.</p>
       </div>
       <div>
         <h3>Before you expose it</h3>
@@ -371,6 +381,32 @@ uv run shelf     <span class="c"># http://localhost:8000, uses ./library and ./d
         <div class="note"><strong>Shelf respects what sites protect.</strong> It doesn't get around bot protection or decrypt protected chapters, and it won't open EPUBs with DRM. It works with what you've saved.</div>
       </div>
     </div>
+  </div>
+</section>
+
+<section id="download" class="alt">
+  <div class="wrap">
+    <h2>Download</h2>
+    <p class="sub">From the <a href="https://github.com/mshamory/Shelf/releases/latest" class="release-link">latest release</a>. The Docker image needs no download: Docker pulls it (see <a href="#install">Install</a>).</p>
+    <div class="downloads">
+      <a class="dl" href="https://github.com/mshamory/Shelf/releases/latest" data-asset="^Shelf-Setup-.*\.exe$">
+        <strong>Shelf for Windows</strong>
+        <span>The installer, for 64-bit Windows 10 or 11. It isn't signed, so choose <em>More info</em> → <em>Run anyway</em>.</span>
+        <span class="file">Shelf-Setup-….exe</span></a>
+      <a class="dl" href="https://github.com/mshamory/Shelf/releases/latest" data-asset="^shelf-capture-[0-9][^/]*\.xpi$">
+        <strong>Extension for Firefox</strong>
+        <span>Shelf Capture, signed. Click it in Firefox and allow the install.</span>
+        <span class="file">shelf-capture-….xpi</span></a>
+      <a class="dl" href="https://github.com/mshamory/Shelf/releases/latest" data-asset="^shelf-capture-android-[0-9][^/]*\.xpi$">
+        <strong>Extension for Firefox for Android</strong>
+        <span>Download it on the phone, then choose <em>Install add-on from file</em> in Firefox's settings.</span>
+        <span class="file">shelf-capture-android-….xpi</span></a>
+      <a class="dl" href="https://github.com/mshamory/Shelf/releases/latest" data-asset="^shelf-capture-v.*\.zip$">
+        <strong>Extension for Chrome, Edge, Brave</strong>
+        <span>Unzip it, then <em>Load unpacked</em> in <code>chrome://extensions</code> with Developer mode on.</span>
+        <span class="file">shelf-capture-v….zip</span></a>
+    </div>
+    <p class="small">The wheel, the source and the unsigned Android zip are in the <a href="https://github.com/mshamory/Shelf/releases/latest" class="release-link">release</a> too. The installer's SHA-256 is next to it.</p>
   </div>
 </section>
 </main>
@@ -391,6 +427,22 @@ uv run shelf     <span class="c"># http://localhost:8000, uses ./library and ./d
       document.getElementById(t.getAttribute('aria-controls')).hidden = !on;
     }
   });
+
+  // Point the downloads at the latest release's files. Without this they open the release page.
+  const size = n => n >= 1e6 ? `${(n / 1e6).toFixed(1)} MB` : `${Math.ceil(n / 1e3)} KB`;
+  fetch('https://api.github.com/repos/mshamory/Shelf/releases/latest')
+    .then(r => r.ok ? r.json() : Promise.reject(r.status))
+    .then(release => {
+      for (const a of document.querySelectorAll('.release-link, #latest')) a.href = release.html_url;
+      document.getElementById('latest').textContent = `Shelf ${release.tag_name.replace(/^v/, '')}`;
+      for (const a of document.querySelectorAll('.dl[data-asset]')) {
+        const asset = release.assets.find(x => new RegExp(a.dataset.asset).test(x.name));
+        if (!asset) continue;
+        a.href = asset.browser_download_url;
+        a.querySelector('.file').textContent = `${asset.name} · ${size(asset.size)}`;
+      }
+    })
+    .catch(() => {});
 </script>
 </body>
 </html>

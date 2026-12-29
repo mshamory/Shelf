@@ -8,7 +8,7 @@ stays in the notification area (the "tray"). windows/ turns this into Shelf.exe.
 
 Everything but the library is in %LOCALAPPDATA%\\Shelf: the database (data/), its copies from
 before updates (backups/), shelf.log, desktop.json (what the tray menu changes) and, for
-settings the menu doesn't have, a .env file with the SHELF_ variables in the README."""
+settings the menu doesn't have, a .env file with the SHELF_ variables in guide/installing.md."""
 
 from __future__ import annotations
 
