@@ -241,7 +241,7 @@ async function sendChapter(id) {
   setStatus("Sending…");
   const res = await call(`/api/novels/${id}/chapters`, chapterBody(false));
   await api.storage.local.set({ lastNovel: id });
-  compareHere();
+  compareHere({ sent: true });
   const verb = { added: "Added", replaced: "Replaced", updated: "Updated" }[res.action];
   const num = res.chapter.number != null ? ` (#${formatNumber(res.chapter.number)})` : "";
   let images = "";
@@ -384,8 +384,9 @@ initSettings(() => {
 });
 
 // Whether Shelf already has this page, and if its text has changed since: shown here, and
-// on the toolbar button for this tab.
-async function compareHere() {
+// on the toolbar button for this tab. After sending the page (sent), it's in Shelf now
+// rather than already.
+async function compareHere({ sent = false } = {}) {
   const box = $("in-shelf");
   let badge = null;
   try {
@@ -400,7 +401,7 @@ async function compareHere() {
   box.hidden = !badge;
   if (!badge) return;
   box.className = "in-shelf " + badge.state;
-  box.textContent = badge.title.replace(/^In Shelf: /, "Already in Shelf: ");
+  box.textContent = badge.title.replace(/^In Shelf: /, sent ? "Now in Shelf: " : "Already in Shelf: ");
   if (!marking && $("badge")) {
     const hint = document.createElement("span");
     hint.className = "muted small";
