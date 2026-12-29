@@ -183,7 +183,7 @@ def main(setup: Path) -> None:
     assert LIBRARY.is_dir() and (DATA / "data" / "shelf.db").is_file(), "the data is gone"
     (LIBRARY / "mine.epub").write_bytes(b"a book")
 
-    yes, no, ok = 6, 7, 1
+    yes, no, ok = 6, 7, 2  # a message box with just OK gives it the number of Cancel
     others = {p.name for p in LIBRARY.parent.iterdir()} - {LIBRARY.name}
     for name, args, buttons, kept in [
         ("keeping the data", [], [yes, yes, ok], True),
