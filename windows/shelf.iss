@@ -38,6 +38,7 @@ Type: filesandordirs; Name: "{app}\_internal"
 
 [Files]
 Source: "dist\Shelf\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "LICENSE"; DestDir: "{app}"; DestName: "LICENSE.txt"; Flags: ignoreversion
 
 [Icons]
 Name: "{autoprograms}\Shelf"; Filename: "{app}\Shelf.exe"

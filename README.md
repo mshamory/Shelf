@@ -627,3 +627,7 @@ uv run ruff check src tests
 - [Inter](https://rsms.me/inter/) and [Noto Serif](https://fonts.google.com/noto/specimen/Noto+Serif): typefaces, under the SIL Open Font License
 - [pydantic-settings](https://docs.pydantic.dev/latest/concepts/pydantic_settings/):
   configuration
+
+## License
+
+Shelf is under the [MIT license](LICENSE). The bundled fonts are under the SIL Open Font License.
