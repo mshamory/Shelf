@@ -143,8 +143,8 @@ begin
   Result := False;
   { The first button is the default. }
   if TaskDialogMsgBox('Keep your books and reading progress?',
-      'They are in these folders:' + #13#10#13#10 + Folders, mbConfirmation, MB_YESNO,
-      ['Keep them' + #13#10 + 'They will be there if you install Shelf again.',
+      'They are in these folders:' + #13#10#13#10 + Folders, mbConfirmation,
+      MB_YESNO, ['Keep them' + #13#10 + 'They will be there if you install Shelf again.',
        'Delete everything' + #13#10 + 'Books, reading progress, captured chapters and settings.'],
       0) = IDNO then
     Result := MsgBox('Delete these folders and everything in them? This can''t be undone.'
