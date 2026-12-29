@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Shelf Capture for Android",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Send the chapter you're reading on your phone, as displayed, to your Shelf library.",
   "action": {
     "default_title": "Send to Shelf",
@@ -33,7 +33,10 @@
   "browser_specific_settings": {
     "gecko": {
       "id": "shelf-capture-android@shelf.local",
-      "strict_min_version": "128.0"
+      "strict_min_version": "128.0",
+      "data_collection_permissions": {
+        "required": ["websiteContent", "browsingActivity"]
+      }
     },
     "gecko_android": {
       "strict_min_version": "128.0"
