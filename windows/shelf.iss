@@ -38,6 +38,7 @@ Type: filesandordirs; Name: "{app}\_internal"
 
 [Files]
 Source: "dist\Shelf\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "LICENSE"; DestDir: "{app}"; DestName: "LICENSE.txt"; Flags: ignoreversion
 
 [Icons]
 Name: "{autoprograms}\Shelf"; Filename: "{app}\Shelf.exe"
@@ -103,15 +104,86 @@ begin
       mbError, MB_OK, IDOK);
 end;
 
-procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
+{ What Shelf keeps when it's removed, unless "Delete everything" is chosen. Only the folders it
+  makes itself: others, set in .env, may hold files that aren't Shelf's. }
+function LibraryFolder: String;
 begin
-  if CurUninstallStep = usPostUninstall then
+  Result := GetEnv('USERPROFILE');
+  if Result <> '' then
+    Result := AddBackslash(Result) + 'Shelf Library';
+end;
+
+function DataFolder: String;
+begin
+  Result := ExpandConstant('{localappdata}\Shelf');
+end;
+
+var
+  DeleteData: Boolean;
+
+{ For uninstalling silently: unins000.exe /VERYSILENT /DELETEDATA }
+function DeleteDataParam: Boolean;
+var
+  I: Integer;
+begin
+  Result := False;
+  for I := 1 to ParamCount do
+    if CompareText(ParamStr(I), '/DELETEDATA') = 0 then
+      Result := True;
+end;
+
+function AskToDeleteData: Boolean;
+var
+  Folders, Others: String;
+begin
+  Folders := LibraryFolder + #13#10 + DataFolder;
+  Others := '';
+  if FileExists(DataFolder + '\.env') then
+    Others := #13#10#13#10 + 'If you chose other folders in the .env file, those are left alone.';
+  Result := False;
+  { The first button is the default. }
+  if TaskDialogMsgBox('Keep your books and reading progress?',
+      'They are in these folders:' + #13#10#13#10 + Folders, mbConfirmation,
+      MB_YESNO, ['Keep them' + #13#10 + 'They will be there if you install Shelf again.',
+       'Delete everything' + #13#10 + 'Books, reading progress, captured chapters and settings.'],
+      0) = IDNO then
+    Result := MsgBox('Delete these folders and everything in them? This can''t be undone.'
+      + #13#10#13#10 + Folders + Others, mbError, MB_YESNO or MB_DEFBUTTON2) = IDYES;
+end;
+
+function DeleteFolder(Folder: String): Boolean;
+begin
+  Result := (Folder = '') or not DirExists(Folder) or DelTree(Folder, True, True, True);
+end;
+
+procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
+var
+  LibraryGone, DataGone: Boolean;
+  Left: String;
+begin
+  if CurUninstallStep = usUninstall then
+  begin
+    if UninstallSilent then
+      DeleteData := DeleteDataParam
+    else
+      DeleteData := AskToDeleteData;
+  end
+  else if CurUninstallStep = usPostUninstall then
   begin
     RegDeleteValue(HKCU, 'Software\Microsoft\Windows\CurrentVersion\Run', 'Shelf');
-    if not UninstallSilent then
-      MsgBox('Shelf is removed. Your books and reading progress are still here, in case you come back:'
-        + #13#10#13#10 + GetEnv('USERPROFILE') + '\Shelf Library'
-        + #13#10 + ExpandConstant('{localappdata}\Shelf')
-        + #13#10#13#10 + 'To remove them too, delete those two folders.', mbInformation, MB_OK);
+    if DeleteData then
+    begin
+      LibraryGone := DeleteFolder(LibraryFolder);
+      DataGone := DeleteFolder(DataFolder);
+      Left := '';
+      if not LibraryGone then
+        Left := Left + #13#10 + LibraryFolder;
+      if not DataGone then
+        Left := Left + #13#10 + DataFolder;
+      { Otherwise Inno Setup's own message, that Shelf is removed, says enough. }
+      if (Left <> '') and not UninstallSilent then
+        MsgBox('Shelf is removed, but some files are in use and couldn''t be deleted. They are in:'
+            + #13#10 + Left, mbError, MB_OK);
+    end;
   end;
 end;

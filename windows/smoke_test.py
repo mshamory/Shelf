@@ -62,6 +62,56 @@ def sign_in_entry():
         return None
 
 
+def answer(button_ids):
+    """Press these buttons, one in each dialog the uninstaller shows."""
+    user32 = ctypes.WinDLL("user32")
+    user32.PostMessageW.argtypes = [wintypes.HWND, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM]
+    user32.IsWindow.argtypes = user32.IsWindowVisible.argtypes = [wintypes.HWND]
+    user32.GetClassNameW.argtypes = user32.GetWindowTextW.argtypes = [
+        wintypes.HWND, wintypes.LPWSTR, ctypes.c_int]
+
+    def windows():
+        found = []
+
+        @ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+        def note(hwnd, _):
+            if user32.IsWindowVisible(hwnd):
+                kind, title = ctypes.create_unicode_buffer(99), ctypes.create_unicode_buffer(99)
+                user32.GetClassNameW(hwnd, kind, 99)
+                user32.GetWindowTextW(hwnd, title, 99)
+                found.append((hwnd, kind.value, title.value))
+            return True
+
+        user32.EnumWindows(note, 0)
+        return found
+
+    def dialog():
+        return next((hwnd for hwnd, kind, title in windows()
+                     if kind == "#32770" and "Uninstall" in title), None)
+
+    for number, button in enumerate(button_ids, 1):
+        deadline = time.monotonic() + 45
+        while not (hwnd := dialog()):
+            assert time.monotonic() < deadline, f"dialog {number} didn't open: {windows()}"
+            time.sleep(0.2)
+        time.sleep(0.5)
+        user32.PostMessageW(hwnd, 0x0400 + 102, button, 0)  # TDM_CLICK_BUTTON, a task dialog
+        user32.PostMessageW(hwnd, 0x0111, button, 0)  # WM_COMMAND, a message box
+        while user32.IsWindow(hwnd):
+            assert time.monotonic() < deadline, f"dialog {number} didn't close: {windows()}"
+            time.sleep(0.1)
+
+
+def uninstall(*args, buttons=()):
+    subprocess.Popen([APP / "unins000.exe", *args])
+    answer(buttons)
+    deadline = time.monotonic() + 60  # it carries on from a copy of itself
+    while (APP / "unins000.exe").exists() or EXE.exists() or sign_in_entry():
+        assert time.monotonic() < deadline, "it wasn't removed"
+        time.sleep(0.3)
+    time.sleep(2)  # the data, if chosen, goes last
+
+
 def main(setup: Path) -> None:
     print("1. Install, with starting at sign-in chosen")
     subprocess.run([setup, *QUIET, "/TASKS=startup"], check=True, timeout=180)
@@ -128,13 +178,29 @@ def main(setup: Path) -> None:
 
     print("6. Uninstall while it's running")
     process = start()
-    subprocess.run([APP / "unins000.exe", *QUIET], check=True, timeout=180)
-    deadline = time.monotonic() + 60  # it carries on from a copy of itself
-    while (EXE.exists() or sign_in_entry()) and time.monotonic() < deadline:
-        time.sleep(0.5)
-    assert not EXE.exists() and sign_in_entry() is None
+    uninstall(*QUIET)
     assert process.wait(10) == 0
     assert LIBRARY.is_dir() and (DATA / "data" / "shelf.db").is_file(), "the data is gone"
+    (LIBRARY / "mine.epub").write_bytes(b"a book")
+
+    yes, no, ok = 6, 7, 2  # a message box with just OK gives it the number of Cancel
+    others = {p.name for p in LIBRARY.parent.iterdir()} - {LIBRARY.name}
+    for name, args, buttons, kept in [
+        ("keeping the data", [], [yes, yes, ok], True),
+        ("changing your mind about deleting it", [], [yes, no, no, ok], True),
+        ("deleting it", [], [yes, no, yes, ok], False),
+        ("deleting it silently", [*QUIET, "/DELETEDATA"], [], False),
+    ]:
+        print(f"7. Uninstall, {name}")
+        subprocess.run([setup, *QUIET], check=True, timeout=180)
+        if not LIBRARY.exists():
+            start()
+        uninstall(*args, buttons=buttons)
+        if kept:
+            assert (LIBRARY / "mine.epub").is_file() and (DATA / "data" / "shelf.db").is_file()
+        else:
+            assert not LIBRARY.exists() and not DATA.exists(), "the data is still there"
+    assert others <= {p.name for p in LIBRARY.parent.iterdir()}, "it deleted something else"
     print("All good")
 
 

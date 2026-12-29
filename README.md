@@ -290,13 +290,17 @@ The icon's menu opens Shelf and the library folder, and has:
 - **Download version …**: appears when there's a newer release. Shelf asks GitHub once a day; to
   stop that, quit Shelf and set `"check_updates": false` in `desktop.json` (see below).
 
-Running a newer installer updates Shelf and keeps everything. So does uninstalling, which only
-removes the program:
+Running a newer installer updates Shelf and keeps everything. Uninstalling asks whether to keep
+your books and reading progress or delete everything; keeping them is the default. They are in:
 
 | Folder | What's in it |
 | --- | --- |
 | `%USERPROFILE%\Shelf Library` | Your `.wacz` and `.epub` files |
 | `%LOCALAPPDATA%\Shelf` | The database (`data`), copies of it from before updates (`backups`), `shelf.log` and `desktop.json` |
+
+Deleting everything removes these two folders with all that's in them, for good. Folders you set
+yourself in `.env` (below) are left alone. To uninstall silently, run `unins000.exe /VERYSILENT`,
+and add `/DELETEDATA` to delete the two folders too.
 
 For the other settings, such as [machine translation](#machine-translation), put the variables
 in the table below in a file named `.env` in `%LOCALAPPDATA%\Shelf`, one `NAME=value` per line,
@@ -627,3 +631,7 @@ uv run ruff check src tests
 - [Inter](https://rsms.me/inter/) and [Noto Serif](https://fonts.google.com/noto/specimen/Noto+Serif): typefaces, under the SIL Open Font License
 - [pydantic-settings](https://docs.pydantic.dev/latest/concepts/pydantic_settings/):
   configuration
+
+## License
+
+Shelf is under the [MIT license](LICENSE). The bundled fonts are under the SIL Open Font License.
