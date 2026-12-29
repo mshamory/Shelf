@@ -65,28 +65,40 @@ def sign_in_entry():
 def answer(button_ids):
     """Press these buttons, one in each dialog the uninstaller shows."""
     user32 = ctypes.WinDLL("user32")
-    user32.FindWindowExW.argtypes = [wintypes.HWND, wintypes.HWND, wintypes.LPCWSTR, wintypes.LPCWSTR]
-    user32.FindWindowExW.restype = wintypes.HWND
     user32.PostMessageW.argtypes = [wintypes.HWND, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM]
     user32.IsWindow.argtypes = user32.IsWindowVisible.argtypes = [wintypes.HWND]
+    user32.GetClassNameW.argtypes = user32.GetWindowTextW.argtypes = [
+        wintypes.HWND, wintypes.LPWSTR, ctypes.c_int]
+
+    def windows():
+        found = []
+
+        @ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+        def note(hwnd, _):
+            if user32.IsWindowVisible(hwnd):
+                kind, title = ctypes.create_unicode_buffer(99), ctypes.create_unicode_buffer(99)
+                user32.GetClassNameW(hwnd, kind, 99)
+                user32.GetWindowTextW(hwnd, title, 99)
+                found.append((hwnd, kind.value, title.value))
+            return True
+
+        user32.EnumWindows(note, 0)
+        return found
 
     def dialog():
-        hwnd = None
-        while hwnd := user32.FindWindowExW(None, hwnd, "#32770", "Shelf Uninstall"):
-            if user32.IsWindowVisible(hwnd):
-                return hwnd
-        return None
+        return next((hwnd for hwnd, kind, title in windows()
+                     if kind == "#32770" and "Uninstall" in title), None)
 
     for number, button in enumerate(button_ids, 1):
         deadline = time.monotonic() + 45
         while not (hwnd := dialog()):
-            assert time.monotonic() < deadline, f"dialog {number} didn't open"
+            assert time.monotonic() < deadline, f"dialog {number} didn't open: {windows()}"
             time.sleep(0.2)
         time.sleep(0.5)
         user32.PostMessageW(hwnd, 0x0400 + 102, button, 0)  # TDM_CLICK_BUTTON, a task dialog
         user32.PostMessageW(hwnd, 0x0111, button, 0)  # WM_COMMAND, a message box
         while user32.IsWindow(hwnd):
-            assert time.monotonic() < deadline, f"dialog {number} didn't close"
+            assert time.monotonic() < deadline, f"dialog {number} didn't close: {windows()}"
             time.sleep(0.1)
 
 
