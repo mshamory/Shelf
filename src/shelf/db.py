@@ -1,6 +1,7 @@
+import os
 from datetime import UTC, datetime
 
-from sqlalchemy import JSON, Column, Text, event
+from sqlalchemy import JSON, Column, Index, Text, event
 from sqlmodel import Field, Relationship, Session, SQLModel, create_engine
 
 from .config import settings
@@ -45,6 +46,9 @@ class Novel(SQLModel, table=True):
 
     # Chapters the archive mentions but holds no readable text for: {"1009": "encrypted"}
     unreadable_chapters: dict[str, str] = Field(default_factory=dict, sa_column=Column(JSON))
+    # Pages of the archive's chapters you deleted (as library._url_key has them): re-imports
+    # leave them out. None in databases from before deleting.
+    deleted_urls: list[str] | None = Field(default_factory=list, sa_column=Column(JSON))
 
     # Reading progress
     last_chapter_id: int | None = None
@@ -62,6 +66,11 @@ class Novel(SQLModel, table=True):
 
 
 class Chapter(SQLModel, table=True):
+    # The library's missing-chapter check and chapter counts read only these columns; with
+    # them in an index SQLite doesn't step over each row's text (stored before them).
+    __table_args__ = (Index("ix_chapter_numbers", "novel_id", "hidden", "season",
+                            "season_label", "number", "number_end"),)
+
     id: int | None = Field(default=None, primary_key=True)
     novel_id: int = Field(foreign_key="novel.id", index=True)
     position: int = Field(index=True)  # 0-based reading order
@@ -263,6 +272,12 @@ def init_db() -> None:
     SQLModel.metadata.create_all(engine)
     with engine.begin() as conn:
         added = _add_missing_columns(conn)
+        if os.name == "nt":
+            _forward_slashes(conn)
+        # create_all makes indexes only with their tables: add ones introduced since.
+        for table in SQLModel.metadata.sorted_tables:
+            for index in table.indexes:
+                index.create(conn, checkfirst=True)
         if "chapter.auto_title" in added:
             # Existing chapters: what we have now is what was detected.
             conn.exec_driver_sql(
@@ -282,6 +297,22 @@ def init_db() -> None:
                 "WHERE l.id = novel.last_chapter_id AND c.novel_id = novel.id "
                 "AND c.hidden = 0 AND c.position > l.position) "
                 "WHERE last_chapter_id IS NOT NULL")
+
+
+def _forward_slashes(conn) -> None:
+    """Paths saved on Windows before they were written with "/" there too. Without this, the
+    next scan would take those novels for removed ones. (Elsewhere, a backslash can be part
+    of a file's name.)"""
+    conn.exec_driver_sql(
+        r"UPDATE OR IGNORE novel SET wacz_path = replace(wacz_path, '\', '/') "
+        r"WHERE instr(wacz_path, '\')")
+    conn.exec_driver_sql(
+        r"UPDATE chapter SET capture_file = replace(capture_file, '\', '/') "
+        r"WHERE instr(capture_file, '\')")
+    conn.exec_driver_sql(
+        r"UPDATE chapterversion SET fields = json_set(fields, '$.capture_file', "
+        r"replace(json_extract(fields, '$.capture_file'), '\', '/')) "
+        r"WHERE instr(json_extract(fields, '$.capture_file'), '\')")
 
 
 def _count_all_words(conn) -> None:

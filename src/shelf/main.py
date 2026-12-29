@@ -20,7 +20,7 @@ from sqlalchemy import func, or_
 from sqlmodel import Session, col, select
 from starlette.concurrency import run_in_threadpool
 
-from . import __version__, auth, dictionary, opds, translate
+from . import __version__, auth, dictionary, opds, origins, translate
 from .capture import (
     CaptureError,
     add_chapter,
@@ -65,6 +65,7 @@ from .images import (
 from .library import (
     ARCHIVE_SUFFIXES,
     CannotCombine,
+    _url_key,
     apply_metadata,
     combine,
     delete_captures,
@@ -110,8 +111,10 @@ app = FastAPI(title="Shelf", version=build_info()["version"], lifespan=lifespan)
 # extension what went wrong.
 app.add_middleware(auth.AuthMiddleware)
 # The browser extension calls the API from its own origin.
-app.add_middleware(CORSMiddleware, allow_origin_regex=r"^(moz|chrome|safari-web)-extension://.+$",
+app.add_middleware(CORSMiddleware, allow_origin_regex=origins.EXTENSION_ORIGIN,
                    allow_methods=["GET", "POST"], allow_headers=["Content-Type", "Authorization"])
+# Outermost: refuses what other websites send, when SHELF_ALLOWED_HOSTS is set.
+app.add_middleware(origins.OriginMiddleware)
 app.mount("/static", StaticFiles(directory=HERE / "static"), name="static")
 templates = Jinja2Templates(directory=HERE / "templates")
 templates.env.globals.update(version=build_info()["version"], commit=build_info()["commit"],
@@ -173,23 +176,58 @@ def visible_chapters(session: Session, novel_id: int, include_hidden: bool = Fal
                Chapter.origin, Chapter.duplicate).where(Chapter.novel_id == novel_id)
     if not include_hidden:
         q = q.where(Chapter.hidden == False)  # noqa: E712
-    return session.exec(q.order_by(Chapter.position)).all()
+    # Rows without the ORM's bookkeeping: a novel can have thousands of chapters.
+    return session.connection().execute(q.order_by(Chapter.position)).all()
 
 
-def novel_gaps(session: Session, novel_id: int | None = None):
-    """Missing-chapter gaps per novel (hidden chapters count as present)."""
+def novel_gaps(session: Session, novel_id: int | None = None,
+               novel_ids: list[int] | None = None):
+    """Missing-chapter gaps per novel (one, some or all). Hidden chapters don't count: a
+    chapter hidden as the wrong page or a bad copy leaves its number missing."""
     q = select(Chapter.novel_id, Chapter.season, Chapter.season_label, Chapter.number,
-               Chapter.number_end)
+               Chapter.number_end).where(Chapter.hidden == False)  # noqa: E712
     nq = select(Novel.id, Novel.unreadable_chapters)
     if novel_id is not None:
-        q = q.where(Chapter.novel_id == novel_id)
-        nq = nq.where(Novel.id == novel_id)
+        novel_ids = [novel_id]
+    if novel_ids is not None:
+        q = q.where(col(Chapter.novel_id).in_(novel_ids))
+        nq = nq.where(col(Novel.id).in_(novel_ids))
     rows: dict[int, list] = {}
-    for nid, season, label, number, end in session.exec(q).all():
+    # Plain tuples: every chapter of the library can pass through here.
+    for nid, season, label, number, end in session.connection().execute(q).all():
         rows.setdefault(nid, []).append((season, label, number, end))
     unreadable = {nid: {int(k): v for k, v in (u or {}).items()}
                   for nid, u in session.exec(nq).all()}
     return {nid: find_season_gaps(r, unreadable.get(nid)) for nid, r in rows.items()}
+
+
+# Missing chapters per novel for the library, with a summary of the shown chapters'
+# numbers they were worked out from: {novel id: (summary, count)}.
+_missing_cache: dict[int, tuple[tuple, int]] = {}
+
+
+def missing_counts(session: Session) -> dict[int, int]:
+    """Missing chapters per novel. Working out the gaps of every novel means reading every
+    chapter of the library, so it's done again only for novels whose shown chapters'
+    numbers, sections or unreadable chapters changed (summed up in SQL, from an index)."""
+    num = func.coalesce(Chapter.number, -1.0)
+    season = func.coalesce(Chapter.season, -1)
+    summaries = {nid: tuple(rest) for nid, *rest in session.connection().execute(
+        select(Chapter.novel_id, func.count(), func.min(num), func.max(num), func.total(num),
+               func.total(num * num), func.total(num * num * num), func.total(Chapter.number_end), func.total(season * (num + 2)),
+               func.total(func.length(Chapter.season_label) * (season + 2)))
+        .where(Chapter.hidden == False)  # noqa: E712
+        .group_by(Chapter.novel_id)).all()}
+    for nid, unreadable in session.exec(select(Novel.id, Novel.unreadable_chapters)).all():
+        if nid in summaries:
+            summaries[nid] += (tuple(sorted((unreadable or {}).items())),)
+    stale = [nid for nid, key in summaries.items()
+             if _missing_cache.get(nid, (None,))[0] != key]
+    if stale:
+        gaps = novel_gaps(session, novel_ids=stale)
+        for nid in stale:
+            _missing_cache[nid] = (summaries[nid], missing_count(gaps.get(nid, [])))
+    return {nid: _missing_cache[nid][1] for nid in summaries if _missing_cache[nid][1]}
 
 
 # -- library ---------------------------------------------------------------
@@ -216,7 +254,7 @@ def shown_counts(session: Session) -> dict[int, int]:
 def library(request: Request, session: SessionDep, q: str = "", sort: str = "recent",
             status: str = ""):
     counts = shown_counts(session)
-    missing = {nid: missing_count(g) for nid, g in novel_gaps(session).items()}
+    missing = missing_counts(session)
     novels = list(session.exec(select(Novel)).all())
     if q:
         novels = [n for n in novels if matches(n, q)]
@@ -240,16 +278,23 @@ def library(request: Request, session: SessionDep, q: str = "", sort: str = "rec
     else:
         novels.sort(key=lambda n: (n.last_read_at or n.added_at), reverse=True)
 
-    progress = {}
-    for n in novels:
-        if n.last_chapter_id:
-            ch = session.get(Chapter, n.last_chapter_id)
-            if ch:
-                progress[n.id] = ch
+    # Your place in each novel: its id and title (not the chapter's text).
+    places = {row.id: row for row in session.exec(
+        select(Chapter.id, Chapter.title).where(col(Chapter.id).in_(
+            [n.last_chapter_id for n in novels if n.last_chapter_id]))).all()}
+    progress = {n.id: places[n.last_chapter_id] for n in novels
+                if n.last_chapter_id in places}
+    # Continue reading: the novels read last that have chapters left, on the unfiltered
+    # library. Finished and dropped novels aren't offered.
+    resume = [] if q or status else sorted(
+        (n for n in novels if n.id in progress and left.get(n.id) and n.last_read_at
+         and n.reading_status not in ("finished", "dropped")),
+        key=lambda n: n.last_read_at, reverse=True)[:3]
     return templates.TemplateResponse(
         request,
         "library.html",
         {"novels": novels, "counts": counts, "progress": progress, "q": q, "sort": sort,
+         "resume": resume,
          "scan": scan_status, "missing": missing, "status": status,
          "statuses": STATUSES, "status_counts": status_counts, "new": new, "left": left,
          "all_novels": sorted(session.exec(select(Novel)).all(), key=lambda n: n.title.lower())},
@@ -418,8 +463,26 @@ async def upload_pages(session: SessionDep, novel_id: int, files: list[UploadFil
 # -- novel -------------------------------------------------------------------
 
 
+# Chapters listed per page of a novel's chapter list: a long list is slow to build and to
+# show, more so the editing one.
+CHAPTER_PAGE = 200
+
+
+def chapter_page_label(chapters) -> str:
+    """What a page of the chapter list holds: its chapter numbers, or else positions."""
+    first, end = chapters[0], chapters[-1]
+    if first.number is None or end.number is None:
+        return f"{first.position + 1}–{end.position + 1}"
+    label = (f"{format_chapter_number(first.number)}–"
+             f"{format_chapter_number(end.number)}")
+    return f"{label} ({first.season_label})" if first.season_label else label
+
+
 @app.get("/novel/{novel_id}", response_class=HTMLResponse)
-def novel_page(request: Request, session: SessionDep, novel_id: int, hidden: bool = False):
+def novel_page(request: Request, session: SessionDep, novel_id: int, hidden: bool = False,
+               page: int = 0, at: int | None = None):
+    """page counts from 1. Without one, the list opens on the page with chapter `at`, or
+    else with your place."""
     novel = get_novel(session, novel_id)
     chapters = visible_chapters(session, novel_id, include_hidden=hidden)
     hidden_count = session.exec(
@@ -433,10 +496,21 @@ def novel_page(request: Request, session: SessionDep, novel_id: int, hidden: boo
     main = [c for c in chapters if c.number is not None and c.season != SIDE_SEASON]
     first_season = min((c.season or 0 for c in main), default=0)
     numbered = [c.number for c in main if (c.season or 0) == first_season]
+    pages = [chapters[i:i + CHAPTER_PAGE] for i in range(0, len(chapters), CHAPTER_PAGE)]
+    if not 1 <= page <= len(pages):
+        # The page with chapter `at` or your place, or where it would be if it's hidden.
+        want = (session.exec(select(Chapter.position).where(
+            Chapter.id == at, Chapter.novel_id == novel_id)).first() if at else None)
+        if want is None and last:
+            want = last.position
+        page = next((i + 1 for i, p in enumerate(pages)
+                     if want is not None and p[-1].position >= want), 1)
     return templates.TemplateResponse(
         request,
         "novel.html",
         {"novel": novel, "chapters": chapters, "last": last, "show_hidden": hidden,
+         "page": page, "page_chapters": pages[page - 1] if pages else [],
+         "pages": [chapter_page_label(p) for p in pages] if len(pages) > 1 else [],
          "left": left, "new": new_count(novel, left), "statuses": STATUSES,
          "words_left": words_left, "words_total": sum(c.word_count for c in shown),
          "titles": translate.kept_titles(session, novel.id) if novel.translate else {},
@@ -451,6 +525,8 @@ def novel_page(request: Request, session: SessionDep, novel_id: int, hidden: boo
          if has_archive(novel) and session.exec(select(Chapter.id).where(
              Chapter.novel_id == novel_id, Chapter.origin != "archive").limit(1)).first() is None
          else [],
+         "wacz_chapters_deletable": wacz_archive(novel),
+         "deleted_count": len(novel.deleted_urls or []),
          "missing_total": missing_count(gaps),
          "missing_reasons": reason_counts(gaps),
          "gaps_before": gaps_before(chapters, gaps),
@@ -621,6 +697,72 @@ def set_translate(session: SessionDep, novel_id: int, on: Annotated[bool, Form()
                           if on else "Chapters are shown untranslated")
 
 
+def wacz_archive(novel: Novel) -> bool:
+    """Whether the novel's archive is a WACZ, whose chapters can be deleted (an e-book's are
+    hidden instead)."""
+    return has_archive(novel) and novel.wacz_path.lower().endswith(".wacz")
+
+
+@app.post("/chapter/{chapter_id}/delete")
+def delete_chapter(session: SessionDep, chapter_id: int):
+    """Delete a chapter sent from the browser, or one from a WACZ. Re-imports of the archive
+    leave out its page, and the pages of the archive chapters a capture replaced (in its
+    history), so it doesn't come back."""
+    ch = session.get(Chapter, chapter_id)
+    if ch is None:
+        raise HTTPException(404)
+    novel = get_novel(session, ch.novel_id)
+    # Back to the same page of the list: the one with the chapter before.
+    near = session.exec(select(Chapter.id).where(
+        Chapter.novel_id == novel.id, Chapter.position < ch.position)
+        .order_by(Chapter.position.desc())).first()
+    back = f"/novel/{novel.id}?hidden=1" + (f"&at={near}#ch-{near}" if near else "")
+    if ch.origin != "browser" and not wacz_archive(novel):
+        return flash_redirect(back, "Chapters from an e-book can't be deleted; hide them instead",
+                              error=True)
+    before = new_chapters(session, novel)
+    versions = session.exec(select(ChapterVersion).where(ChapterVersion.chapter_id == ch.id)).all()
+    if has_archive(novel):
+        pages = [ch.url, *(v.fields.get("url") for v in versions
+                           if v.fields.get("origin", "archive") != "browser")]
+        known = set(novel.deleted_urls or [])
+        novel.deleted_urls = [*known, *dict.fromkeys(
+            k for k in (_url_key(u) for u in pages if u) if k not in known)]
+    if ch.capture_file and ".." not in Path(ch.capture_file).parts:
+        (settings.data_dir / ch.capture_file).unlink(missing_ok=True)
+    for v in versions:
+        session.delete(v)
+    if novel.last_chapter_id == ch.id:
+        # Your place moves to the end of the chapter before, so Continue opens the next one.
+        prev = session.exec(select(Chapter).where(
+            Chapter.novel_id == novel.id, Chapter.hidden == False,  # noqa: E712
+            Chapter.position < ch.position).order_by(Chapter.position.desc())).first()
+        novel.last_chapter_id = prev.id if prev else None
+        novel.last_position = 1.0 if prev else 0.0
+    title = ch.title
+    session.delete(ch)
+    keep_new(session, novel, before)
+    session.commit()
+    note = " Re-imports of the archive leave it out." if has_archive(novel) else ""
+    return flash_redirect(back, f"“{title}” deleted.{note}")
+
+
+@app.post("/novel/{novel_id}/restore-deleted")
+async def restore_deleted(session: SessionDep, novel_id: int):
+    """Bring back the archive's deleted chapters: forget them, and re-import."""
+    novel = get_novel(session, novel_id)
+    path = settings.library_dir / novel.wacz_path if has_archive(novel) else None
+    if path is None or not path.exists():
+        return flash_redirect(f"/novel/{novel_id}?hidden=1", "Archive file is missing", error=True)
+    count = len(novel.deleted_urls or [])
+    novel.deleted_urls = []
+    session.commit()
+    await run_in_threadpool(import_wacz, session, path, True)
+    return flash_redirect(f"/novel/{novel_id}?hidden=1",
+                          f"Brought back what the archive has of {count} deleted "
+                          f"page{'s' if count != 1 else ''}")
+
+
 @app.post("/chapter/{chapter_id}/toggle-hidden")
 def toggle_hidden(session: SessionDep, chapter_id: int):
     ch = session.get(Chapter, chapter_id)
@@ -631,7 +773,7 @@ def toggle_hidden(session: SessionDep, chapter_id: int):
     ch.hidden = not ch.hidden
     keep_new(session, novel, before)
     session.commit()
-    return flash_redirect(f"/novel/{ch.novel_id}?hidden=1#ch-{ch.id}")
+    return flash_redirect(f"/novel/{ch.novel_id}?hidden=1&at={ch.id}#ch-{ch.id}")
 
 
 CHAPTER_NUMBER_RE = re.compile(
@@ -702,7 +844,7 @@ def edit_chapter(
     ch = session.get(Chapter, chapter_id)
     if ch is None:
         raise HTTPException(404)
-    back = f"/novel/{ch.novel_id}?hidden=1#ch-{ch.id}"
+    back = f"/novel/{ch.novel_id}?hidden=1&at={ch.id}#ch-{ch.id}"
     novel = get_novel(session, ch.novel_id)
     new_before = new_chapters(session, novel)
     if reset:
@@ -802,6 +944,11 @@ def reader(request: Request, session: SessionDep, chapter_id: int, original: boo
     prev_id = ids[idx - 1] if idx else None
     next_id = ids[idx + 1] if idx is not None and idx + 1 < len(ids) else None
     resume = novel.last_position if novel.last_chapter_id == ch.id else 0.0
+    # Jump to chapter: the chapters of this one's page of the chapter list, and the first
+    # chapter of each other page.
+    pages = [toc[i:i + CHAPTER_PAGE] for i in range(0, len(toc), CHAPTER_PAGE)]
+    here = idx // CHAPTER_PAGE if idx is not None else None
+    jumps = [(p[0].id, chapter_page_label(p)) for p in pages]
     rules = compile_rules(trim_rules(session, novel.id))
     content, trimmed = ch.content_html, 0
     if rules and not original:
@@ -824,7 +971,8 @@ def reader(request: Request, session: SessionDep, chapter_id: int, original: boo
     content, found = mark_terms(content, compile_terms(terms))
     by_id = {t.id: t for t in terms}
     glossary = {t: {"term": by_id[t].term, "category": by_id[t].category,
-                    "description": by_id[t].description} for t in found}
+                    "description": by_id[t].description, "aliases": by_id[t].aliases,
+                    "ignore_case": by_id[t].ignore_case} for t in found}
     # Warn when the next chapter skips numbers (e.g. 128 -> 130), and list chapters known
     # to exist after the last one.
     gaps_ahead = []
@@ -837,13 +985,18 @@ def reader(request: Request, session: SessionDep, chapter_id: int, original: boo
     return templates.TemplateResponse(
         request,
         "reader.html",
-        {"novel": novel, "chapter": ch, "toc": toc, "index": idx, "prev_id": prev_id,
-         "next_id": next_id, "resume": resume, "gaps_ahead": gaps_ahead,
+        {"novel": novel, "chapter": ch, "toc_total": len(toc), "index": idx,
+         "toc": pages[here] if here is not None else toc,
+         "toc_before": jumps[:here] if here is not None else [],
+         "toc_after": jumps[here + 1:] if here is not None else [],
+         "prev": toc[idx - 1] if prev_id else None, "next": toc[idx + 1] if next_id else None,
+         "prev_id": prev_id, "next_id": next_id, "resume": resume, "gaps_ahead": gaps_ahead,
          "content": content, "trimmed": trimmed, "original": original,
          "translated_by": translated_by, "translate_error": translate_error, "title": title,
          "titles": translate.kept_titles(session, novel.id) if translated_by else {},
          "translate_param": translate_,
          "glossary": glossary, "has_glossary": bool(terms),
+         "glossary_names": [(t.id, t.term) for t in terms],
          "has_rules": bool(rules),
          "versions": version_counts(session, novel.id).get(ch.id, 0)},
     )
@@ -1058,17 +1211,41 @@ def glossary_add(session: SessionDep, novel_id: int, term: Annotated[str, Form()
 def glossary_edit(session: SessionDep, term_id: int, term: Annotated[str, Form()],
                   category: Annotated[str, Form()] = "", aliases: Annotated[str, Form()] = "",
                   description: Annotated[str, Form()] = "",
-                  ignore_case: Annotated[bool, Form()] = False):
+                  ignore_case: Annotated[bool, Form()] = False,
+                  next: Annotated[str, Form()] = ""):
     t = session.get(GlossaryTerm, term_id)
     if t is None:
         raise HTTPException(404)
-    back = f"/novel/{t.novel_id}/glossary#term-{t.id}"
+    back = safe_next(next, f"/novel/{t.novel_id}/glossary#term-{t.id}")
     try:
         msg = _save_term(session, t, term, category, aliases, description, ignore_case)
     except InvalidTerm as e:
         session.rollback()
         return flash_redirect(back, str(e), error=True)
     return flash_redirect(back, msg)
+
+
+@app.post("/glossary/{term_id}/alias")
+def glossary_alias(session: SessionDep, term_id: int, alias: Annotated[str, Form()],
+                   next: Annotated[str, Form()] = ""):
+    """Add another way a term is written, such as a name selected in the reader."""
+    t = session.get(GlossaryTerm, term_id)
+    if t is None:
+        raise HTTPException(404)
+    back = safe_next(next, f"/novel/{t.novel_id}/glossary#term-{t.id}")
+    alias = re.sub(r"\s+", " ", alias).strip()[:200]
+    if not alias:
+        return flash_redirect(back, "Nothing to add: the name is empty", error=True)
+    if alias.casefold() in {n.casefold() for n in [t.term, *t.aliases]}:
+        return flash_redirect(back, f"“{t.term}” already has the name “{alias}”", error=True)
+    try:
+        msg = _save_term(session, t, t.term, t.category, "\n".join([*t.aliases, alias]),
+                         t.description, t.ignore_case)
+    except InvalidTerm as e:
+        session.rollback()
+        return flash_redirect(back, str(e), error=True)
+    # "“Old Wen” saved; it appears in 3 chapters" -> "“Wen” added to “Old Wen”; it appears ..."
+    return flash_redirect(back, f"“{alias}” added to “{t.term}”;" + msg.partition(";")[2])
 
 
 @app.post("/glossary/{term_id}/delete")
@@ -1264,7 +1441,7 @@ def web_manifest():
         {"id": "/", "name": "Shelf", "short_name": "Shelf",
          "description": "Your web-novel archives and e-books, in one reader.",
          "start_url": "/", "scope": "/", "display": "standalone",
-         "background_color": "#fbf4e6", "theme_color": "#fbf4e6", "icons": icons},
+         "background_color": "#fafaf9", "theme_color": "#fafaf9", "icons": icons},
         media_type="application/manifest+json", headers={"Cache-Control": "no-cache"})
 
 
@@ -1280,7 +1457,7 @@ def service_worker():
     """The service worker, at the root so it covers every page. Its cache names change
     whenever it or the offline page does, so browsers pick up a new one."""
     stamp = "-".join(asset(name).rsplit("=", 1)[1] for name in ("sw.js", "offline.html"))
-    script = (HERE / "static" / "sw.js").read_text().replace("__VERSION__", stamp)
+    script = (HERE / "static" / "sw.js").read_text(encoding="utf-8").replace("__VERSION__", stamp)
     return Response(script, media_type="text/javascript",
                     headers={"Cache-Control": "no-cache"})
 
@@ -1698,16 +1875,20 @@ def archive_image(session: SessionDep, novel_id: int, url: str):
 @app.get("/extension.zip")
 def extension_zip():
     """The browser extension, zipped (load it unpacked, or install the zip in Firefox)."""
-    import io
-    import zipfile
+    return _extension_response("desktop")
 
+
+@app.get("/extension-android.zip")
+def extension_android_zip():
+    """The extension for Firefox on Android (see extensions.py)."""
+    return _extension_response("android")
+
+
+def _extension_response(kind: str):
     from fastapi.responses import Response
 
-    root = HERE / "extension"
-    buf = io.BytesIO()
-    with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
-        for path in sorted(root.rglob("*")):
-            if path.is_file():
-                z.write(path, path.relative_to(root))
-    return Response(buf.getvalue(), media_type="application/zip",
-                    headers={"Content-Disposition": 'attachment; filename="shelf-capture.zip"'})
+    from . import extensions
+
+    name = extensions.NAMES[kind]
+    return Response(extensions.zip_bytes(kind), media_type="application/zip",
+                    headers={"Content-Disposition": f'attachment; filename="{name}.zip"'})

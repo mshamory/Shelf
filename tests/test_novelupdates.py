@@ -11,7 +11,7 @@ from .conftest import FIXTURES
 
 
 def test_parse_series_page():
-    m = parse_series_page((FIXTURES / "nu_series.html").read_text())
+    m = parse_series_page((FIXTURES / "nu_series.html").read_text(encoding="utf-8"))
     assert m.title == "The Sample Novel"
     assert m.url == "https://www.novelupdates.com/series/the-sample-novel/"
     assert m.cover_url.endswith("sample.jpg")

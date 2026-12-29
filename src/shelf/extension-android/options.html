@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Shelf Capture settings</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <link rel="stylesheet" href="popup.css">
+  <link rel="stylesheet" href="android.css">
+</head>
+<body>
+  <form id="settings">
+    <label>Shelf address
+      <input id="server" type="url" placeholder="http://localhost:8000" required>
+    </label>
+    <label>Password <span class="muted">(if your Shelf has one)</span>
+      <input id="password" type="password" autocomplete="off">
+    </label>
+    <label class="check">
+      <input id="auto-send" type="checkbox"> Send right away when Shelf is sure
+    </label>
+    <p class="muted small">Opening the extension then sends the chapter without asking, when
+      Shelf can tell the novel and the chapter number. Otherwise it asks as usual.</p>
+    <div class="row">
+      <button type="submit">Save</button>
+      <span id="settings-status" class="muted"></span>
+    </div>
+  </form>
+  <script src="common.js"></script>
+  <script src="settings.js"></script>
+  <script src="options.js"></script>
+</body>
+</html>

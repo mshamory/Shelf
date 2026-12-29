@@ -65,7 +65,8 @@ def test_glossary_in_the_reader(client):  # noqa: F811
                                 reader).group(1))
     (entry,) = data.values()
     assert entry == {"term": "Old Wen", "category": "Character",
-                     "description": "Runs the train.\nNever sleeps."}
+                     "description": "Runs the train.\nNever sleeps.",
+                     "aliases": ["Conductor Wen", "/[Cc]onductor/"], "ignore_case": False}
 
     page_html = client.get(f"/novel/{nid}/glossary").text
     assert "Old Wen" in page_html and "<code>/[Cc]onductor/</code>" in page_html
@@ -84,3 +85,37 @@ def test_glossary_in_the_reader(client):  # noqa: F811
 
     client.post(f"/glossary/{tid}/delete")
     assert 'class="gloss"' not in client.get(f"/chapter/{cid}").text
+
+
+def test_glossary_from_the_chapter(client):  # noqa: F811
+    nid = client.post("/api/novels", json={"title": "Night Train"}).json()["novel"]["id"]
+    r = client.post(f"/api/novels/{nid}/chapters", json={
+        "url": "https://example.com/night-train/chapter-1",
+        "html": page(1, extra="<p>Old Wen nodded. Wen never slept; the Night Pass stayed shut.</p>")})
+    cid = r.json()["chapter"]["id"]
+    client.post(f"/novel/{nid}/glossary", data={"term": "Old Wen", "description": "Conductor."})
+    reader = client.get(f"/chapter/{cid}").text
+    tid = re.search(r'<option value="(\d+)">Old Wen</option>', reader).group(1)
+    assert reader.count('class="gloss"') == 1
+
+    # A name selected in the chapter becomes another name for the term.
+    back = f"/chapter/{cid}"
+    r = client.post(f"/glossary/{tid}/alias", data={"alias": "  Wen\n", "next": back})
+    assert r.url.path == back and "“Wen” added to “Old Wen”; it appears in 1 chapter" in r.text
+    assert r.text.count('class="gloss"') == 2
+    r = client.post(f"/glossary/{tid}/alias", data={"alias": "wen", "next": back})
+    assert "already has the name" in r.text
+    r = client.post(f"/glossary/{tid}/alias", data={"alias": "/(/", "next": back})
+    assert "Invalid regular expression" in r.text
+    data = json.loads(re.search(r'id="glossary-data" type="application/json">(.*?)</script>',
+                                client.get(back).text).group(1))
+    assert data[tid]["aliases"] == ["Wen"]
+
+    # Edited in the chapter, and back to it.
+    r = client.post(f"/glossary/{tid}/edit", data={
+        "term": "Old Wen", "category": "Character", "aliases": "Wen\nConductor Wen",
+        "description": "Runs the night train.", "next": back})
+    assert r.url.path == back and "Runs the night train." in r.text
+    # Not somewhere else.
+    r = client.post(f"/glossary/{tid}/edit", data={"term": "Old Wen", "next": "//example.com/"})
+    assert r.url.path == f"/novel/{nid}/glossary"

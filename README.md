@@ -53,7 +53,13 @@ These show a demo library of invented novels.
   reason when the archive shows one: not captured, locked with only a preview, or captured only
   in encrypted form and never displayed while recording (Shelf doesn't decrypt
   site-protected content). Pages captured before their
-  text loaded ("Verifying access…") are skipped.
+  text loaded ("Verifying access…") are skipped. A hidden chapter doesn't count, so hiding a
+  wrong page or a bad copy leaves its number missing.
+- **Deleting chapters**: in *Edit list*, **Delete** removes a chapter sent from the browser
+  (with its saved page), or one from a WACZ archive. Re-imports of the archive leave a
+  deleted chapter out, and so do the archive chapters a deleted capture had replaced.
+  *Bring them back* above the list re-imports the archive's deleted chapters; deleted
+  captures are gone for good. Chapters from an e-book can only be hidden.
 - **Chapter extraction**: main-content extraction removes navigation, share buttons, comments
   and so on. Chapters are numbered (`Chapter 12`, `Ch. 7.5`, `第12章`, `/ch-12/` …) and ordered
   by that number. A post covering several chapters (`Chapter 96-97`, `Ch. 7 & 8`) counts for
@@ -112,7 +118,8 @@ These show a demo library of invented novels.
   reader wherever they appear; hover, tap or Tab to one to see what it is. A term matches
   its name as a whole word and any aliases, one per line, where `/…/` is a regular
   expression (`/Spirit Stones?/`). Select a name in the reader and press **Glossary…** to
-  add it. The reader's **Aa** settings mark every mention, only the first in each chapter,
+  add it as a term, or as another name for one; **Edit** in a term's pop-up changes it
+  without leaving the chapter. The reader's **Aa** settings mark every mention, only the first in each chapter,
   or none. Exported EPUBs end with the glossary, each term's first mention in a chapter
   linked to it.
 - **Library**: covers, filter by title/author/genre/tag, "continue reading" links, full-text
@@ -179,14 +186,52 @@ To install, download the extension from the link at the bottom of any Shelf page
   unpacked* and select the unzipped folder.
 - **Firefox**: open `about:debugging#/runtime/this-firefox` and choose *Load Temporary
   Add-on…* with the `manifest.json` file. This lasts until Firefox restarts. For a permanent
-  install, sign the extension as an unlisted add-on on addons.mozilla.org, or use Firefox
-  Developer Edition with `xpinstall.signatures.required` set to `false`.
+  install, download the signed `shelf-capture-….xpi` from a
+  [release](https://github.com/mshamory/Shelf/releases/latest) and open it in Firefox (or
+  drop it on `about:addons`).
 
 Open the extension (or press Alt+Shift+S) and set Shelf's address under *Settings*. The same
 settings are on the extension's options page: *Details* → *Extension options* in Chrome
 and Brave, or *Preferences* on its page in `about:addons` in Firefox. The default
 is `http://localhost:8000`. If Shelf has a password, enter it there too. If your browser refuses a plain-HTTP address on your network,
 serve Shelf over HTTPS through a reverse proxy.
+
+#### On a phone: Firefox for Android
+
+**Shelf Capture for Android** saves the chapter you're reading on your phone. It works like
+the desktop extension and uses the same scripts. It has no keyboard shortcuts or toolbar
+badge, because Android has neither. Open it from Firefox's menu (**⋮** → *Extensions* →
+*Shelf Capture for Android*). It shows whether the page is already in Shelf, preselects the
+novel, previews the chapter and sends it.
+
+Under *Settings*, **Send right away when Shelf is sure** does what Alt+Shift+D does on a
+computer: opening the extension sends the chapter at once when Shelf can tell the novel and
+the chapter number, then closes. When it can't tell, the menu opens as usual. With it on,
+saving a chapter while reading takes two taps.
+
+Many sites have a phone version on another address, such as `m.example.com` for
+`www.example.com`. Shelf counts `www.`, `m.` and `mobile.` addresses as one site, so a
+chapter read on the phone finds its novel, and it replaces the copy captured on a computer
+instead of being added again.
+
+Firefox for Android installs only signed add-ons from a file. Each release has one:
+
+1. Download `shelf-capture-android-….xpi` from a
+   [release](https://github.com/mshamory/Shelf/releases/latest) on the phone.
+2. In Firefox, open *Settings* → *About Firefox* and tap the Firefox logo five times. Then go
+   back to *Settings*, choose *Install add-on from file* and pick the `.xpi`.
+
+The unsigned extension is at *Extension for Android* at the bottom of any Shelf page
+(`/extension-android.zip`) and in each release (`shelf-capture-android-v….zip`). To sign a
+copy you changed, upload it at [addons.mozilla.org/developers](https://addons.mozilla.org/developers/)
+and choose *On your own*, or run `web-ext sign --channel unlisted`.
+
+To try it without signing, connect the phone with USB debugging on and run
+`web-ext run -t firefox-android --adb-device <device> --firefox-apk org.mozilla.firefox` in
+the unzipped folder, or in `src/shelf/extension-android/` in a checkout of Shelf. There, the
+shared scripts are links to `src/shelf/extension/`. This installs it until Firefox restarts.
+Set Shelf's address to one the phone can reach: its address on your network or its HTTPS
+address, not `localhost`.
 
 ### Saved web pages
 
@@ -226,6 +271,39 @@ these instead, in order of reliability:
 
 You can also edit the title, authors, genres, tags and status by hand.
 
+## Installing on Windows
+
+Download `Shelf-Setup-….exe` from the [latest release](https://github.com/mshamory/Shelf/releases/latest)
+(from the first release after 0.3.0) and run it. It needs 64-bit Windows 10 or 11, and no
+administrator password, Python or Docker. Shelf opens in your browser, and its icon stays next
+to the clock.
+
+The installer isn't signed, so Windows shows "Windows protected your PC": choose *More info*,
+then *Run anyway*. With Smart App Control on, Windows 11 may block it altogether.
+
+The icon's menu opens Shelf and the library folder, and has:
+
+- **Start when I sign in**: starts Shelf with Windows, without opening the browser.
+- **Let my phone connect**: Shelf normally answers only this computer. This lets devices on your
+  network in, with a password that Shelf makes up and shows you. The browser extension then
+  needs it too.
+- **Download version …**: appears when there's a newer release. Shelf asks GitHub once a day; to
+  stop that, quit Shelf and set `"check_updates": false` in `desktop.json` (see below).
+
+Running a newer installer updates Shelf and keeps everything. So does uninstalling, which only
+removes the program:
+
+| Folder | What's in it |
+| --- | --- |
+| `%USERPROFILE%\Shelf Library` | Your `.wacz` and `.epub` files |
+| `%LOCALAPPDATA%\Shelf` | The database (`data`), copies of it from before updates (`backups`), `shelf.log` and `desktop.json` |
+
+For the other settings, such as [machine translation](#machine-translation), put the variables
+in the table below in a file named `.env` in `%LOCALAPPDATA%\Shelf`, one `NAME=value` per line,
+and restart Shelf. The app sets the port and who can connect itself.
+
+`windows/build.ps1` builds the installer.
+
 ## Running with Docker
 
 ```sh
@@ -259,6 +337,7 @@ Then open <http://localhost:8000>. The library is scanned at startup and wheneve
 | `SHELF_PASSWORD`       |            | Require this password (see [Signing in](#signing-in)) |
 | `SHELF_AUTH_HEADER`    |            | Header a login proxy puts your name in, e.g. `Remote-User` |
 | `SHELF_TRUSTED_PROXIES`| `127.0.0.1,::1` | Addresses or networks of your reverse proxy   |
+| `SHELF_ALLOWED_HOSTS`  |            | Names Shelf is opened by, e.g. `localhost,127.0.0.1` (see [Signing in](#signing-in)) |
 
 The container runs as UID 1000. Make sure the mounted folders are writable by that user, or
 mount `library` read-only and set `SHELF_ALLOW_UPLOADS=false`.
@@ -288,6 +367,12 @@ turn on one of these, or both:
 Shelf also uses `SHELF_TRUSTED_PROXIES` to decide whose `X-Forwarded-For` and
 `X-Forwarded-Proto` headers to believe, so behind a proxy that serves https, set it even
 without a login proxy. The OPDS catalog's links then start with `https://`.
+
+If you run Shelf without a password on your own computer, any website you visit can send it
+forms. To refuse those, set `SHELF_ALLOWED_HOSTS` to the names you open Shelf by, separated
+by commas, such as `localhost,127.0.0.1`. Shelf then also refuses any other name, so include
+every one you use. Behind a reverse proxy, the proxy must pass on the original `Host` header.
+It's off by default.
 
 Wrong passwords are limited to 10 every 15 minutes from one address. Shelf keeps the key
 that signs its sign-in cookies in `secret_key` in the data folder; deleting it also signs
@@ -355,8 +440,17 @@ git tag v0.3.0 && git push origin v0.3.0
 ```
 
 The tag publishes the image as `0.3.0`, `0.3` and `latest` (and `0` from 1.0 on), and creates
-a GitHub release with generated notes, the wheel, the source archive and the browser
-extension. A tag with a suffix, like `v0.3.0-rc1`, is marked as a pre-release.
+a GitHub release with generated notes, the Windows installer, the wheel, the source archive and the browser
+extensions (desktop and Android). A tag with a suffix, like `v0.3.0-rc1`, is marked as a pre-release.
+
+The release also carries both extensions signed for Firefox (`shelf-capture-0.4.1.xpi`,
+`shelf-capture-android-0.1.1.xpi`), named by the version in their `manifest.json`. When that
+version is new, the release sends the add-on to addons.mozilla.org to be signed as an
+unlisted add-on (not listed there), which usually takes a few minutes. A version signed
+before is downloaded again instead, so **change an extension's version when you change
+it**: addons.mozilla.org signs each version once. Signing needs an addons.mozilla.org API
+key in the repository secrets `MOZ_JWT_ISSUER` and `MOZ_JWT_SECRET` (from *Tools* → *Manage
+API Keys* on addons.mozilla.org); without them the release has only the unsigned zips.
 
 Only a release shows its plain number (in the footer, `/healthz` and the browser
 extension). Anything else shows the commit it was built from, like `0.2.0+g359f7ea`, with
@@ -380,7 +474,7 @@ page in `pages/pages.jsonl` is a candidate chapter:
 4. The remaining chapters are sorted by detected chapter number, then by capture time.
 
 Re-importing an archive after you add more captures keeps your reading progress and your
-hidden-page choices, matched by chapter URL.
+hidden-page choices, matched by chapter URL, and leaves out the chapters you deleted.
 
 ## Images in chapters
 
@@ -530,6 +624,6 @@ uv run ruff check src tests
 - [nh3](https://github.com/messense/nh3): HTML sanitising
 - [selectolax](https://github.com/rushter/selectolax): HTML parsing for NovelUpdates pages
 - [httpx](https://www.python-httpx.org): HTTP client
-- [Pico CSS](https://picocss.com): styling
+- [Inter](https://rsms.me/inter/) and [Noto Serif](https://fonts.google.com/noto/specimen/Noto+Serif): typefaces, under the SIL Open Font License
 - [pydantic-settings](https://docs.pydantic.dev/latest/concepts/pydantic_settings/):
   configuration

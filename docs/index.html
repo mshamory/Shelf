@@ -11,131 +11,144 @@
 <link rel="icon" type="image/svg+xml" href="icon.svg">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <style>
+/* The look of Shelf itself (src/shelf/static/shelf.css): quiet surfaces, hairline borders,
+   Inter, and one accent. */
+@font-face { font-family: "Inter"; font-style: normal; font-display: swap; font-weight: 100 900;
+  src: url("fonts/inter-latin-wght-normal.woff2") format("woff2"); }
+@font-face { font-family: "Noto Serif"; font-style: normal; font-display: swap; font-weight: 100 900;
+  src: url("fonts/noto-serif-latin-wght-normal.woff2") format("woff2"); }
 :root {
   color-scheme: light dark;
-  --bg: #fbf8f2;
-  --bg-alt: #f3ede1;
-  --card: #ffffff;
-  --ink: #1f2330;
-  --muted: #5d6273;
-  --line: #e4dccb;
-  --accent: #b8650f;
-  --accent-ink: #ffffff;
-  --link: #95500a;
-  --code-bg: #1d2133;
-  --code-ink: #e8e6df;
-  --shadow: 0 1px 2px rgb(30 25 15 / .06), 0 12px 32px -12px rgb(30 25 15 / .22);
-  --serif: "Iowan Old Style", "Charter", "Bitstream Charter", "Noto Serif", Georgia, serif;
-  --sans: system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans", sans-serif;
-  --mono: ui-monospace, "SF Mono", "Cascadia Code", "JetBrains Mono", Menlo, Consolas, monospace;
+  --bg: #fafaf9; --surface: #fff; --subtle: #f2f1ef; --line: #e7e5e4; --line-strong: #d6d3d1;
+  --ink: #1c1917; --ink-2: #44403c; --muted: #736c67;
+  --accent: #4f46e5; --accent-soft: #eef0ff;
+  --primary: #1c1917; --on-primary: #fff;
+  --code-bg: #1c1917; --code-ink: #e7e5e4; --code-note: #a8a29e;
+  --shadow-sm: 0 1px 2px rgb(28 25 23 / .08);
+  --shadow: 0 2px 6px rgb(28 25 23 / .06), 0 16px 40px rgb(28 25 23 / .1);
+  --radius: 8px; --radius-lg: 12px;
+  --font: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --serif: "Noto Serif", "Iowan Old Style", Georgia, serif;
+  --mono: ui-monospace, "SF Mono", "Cascadia Code", Menlo, Consolas, monospace;
 }
 @media (prefers-color-scheme: dark) {
   :root {
-    --bg: #12151f;
-    --bg-alt: #181c29;
-    --card: #1d2231;
-    --ink: #e9e6de;
-    --muted: #a3a6b3;
-    --line: #2c3243;
-    --accent: #f2a541;
-    --accent-ink: #1b1406;
-    --link: #f4b660;
-    --code-bg: #0b0d14;
-    --shadow: 0 1px 2px rgb(0 0 0 / .3), 0 16px 40px -16px rgb(0 0 0 / .7);
+    --bg: #0e0e10; --surface: #17171a; --subtle: #1f1f23; --line: #27272a; --line-strong: #3f3f46;
+    --ink: #ececec; --ink-2: #d4d4d8; --muted: #8b8b92;
+    --accent: #a5b4fc; --accent-soft: rgb(165 180 252 / .14);
+    --primary: #ececec; --on-primary: #0e0e10;
+    --code-bg: #17171a; --code-ink: #d4d4d8; --code-note: #8b8b92;
+    --shadow-sm: 0 1px 2px rgb(0 0 0 / .4); --shadow: 0 16px 40px rgb(0 0 0 / .55);
   }
 }
 * { box-sizing: border-box; }
-html { scroll-behavior: smooth; }
-body { margin: 0; background: var(--bg); color: var(--ink); font: 17px/1.6 var(--sans); }
-a { color: var(--link); }
+html { scroll-behavior: smooth; -webkit-text-size-adjust: 100%; }
+body { margin: 0; background: var(--bg); color: var(--ink-2); font: 16px/1.6 var(--font);
+  -webkit-font-smoothing: antialiased; font-feature-settings: "cv11"; }
+a { color: var(--accent); text-decoration: none; }
+a:hover { text-decoration: underline; }
 img { max-width: 100%; height: auto; display: block; }
-.wrap { max-width: 72rem; margin: 0 auto; padding-inline: 1.25rem; }
+strong { color: var(--ink); font-weight: 600; }
+.wrap { max-width: 70rem; margin: 0 auto; padding-inline: 1.25rem; }
+h1, h2, h3 { color: var(--ink); font-weight: 600; line-height: 1.2; margin: 0 0 .6rem; }
 
 /* header */
-header.top { position: sticky; top: 0; z-index: 10; background: color-mix(in srgb, var(--bg) 88%, transparent);
-  backdrop-filter: blur(10px); border-bottom: 1px solid var(--line); }
-header.top .wrap { display: flex; align-items: center; gap: 1.5rem; height: 3.5rem; }
-.brand { display: inline-flex; align-items: center; gap: .55rem; font: 700 1.15rem var(--serif); color: var(--ink); text-decoration: none; margin-right: auto; }
+header.top { position: sticky; top: 0; z-index: 10; background: color-mix(in srgb, var(--bg) 85%, transparent);
+  backdrop-filter: blur(12px); border-bottom: 1px solid var(--line); }
+header.top .wrap { display: flex; align-items: center; gap: 1.5rem; height: 3.75rem; }
+.brand { display: inline-flex; align-items: center; gap: .55rem; font-weight: 600; font-size: 1.05rem;
+  letter-spacing: -.01em; color: var(--ink); margin-right: auto; }
+.brand:hover { text-decoration: none; }
 .brand img, .foot-brand img { flex: none; }
 .foot-brand { display: inline-flex; align-items: center; gap: .45rem; }
-header nav { display: flex; gap: 1.25rem; font-size: .95rem; }
-header nav a { color: var(--muted); text-decoration: none; }
-header nav a:hover { color: var(--ink); }
+header nav { display: flex; gap: 1.5rem; font-size: .9375rem; }
+header nav a { color: var(--muted); }
+header nav a:hover { color: var(--ink); text-decoration: none; }
 @media (max-width: 40rem) { header nav a:not(.gh) { display: none; } }
 
 /* hero */
-.hero { padding-block: 4.5rem 3rem; text-align: center; }
-.hero h1 { font: 700 clamp(2.3rem, 6vw, 3.8rem)/1.08 var(--serif); letter-spacing: -.02em; margin: 0 auto 1.1rem; max-width: 18ch; }
-.hero p.lede { font-size: 1.2rem; color: var(--muted); max-width: 40rem; margin: 0 auto 2rem; }
-.buttons { display: flex; gap: .75rem; justify-content: center; flex-wrap: wrap; }
-.btn { display: inline-block; padding: .7rem 1.3rem; border-radius: .6rem; font-weight: 600; text-decoration: none;
-  border: 1px solid var(--line); color: var(--ink); background: var(--card); }
-.btn.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
-.btn:hover { filter: brightness(1.06); }
-.version { margin-top: 1rem; font-size: .9rem; color: var(--muted); }
+.hero { padding-block: 5rem 3rem; text-align: center; }
+.eyebrow { margin: 0 0 1rem; font-size: .75rem; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+.hero h1 { font-size: clamp(2.4rem, 6vw, 3.75rem); line-height: 1.05; letter-spacing: -.035em; margin: 0 auto 1.25rem; max-width: 16ch; }
+.hero p.lede { font-size: 1.125rem; color: var(--muted); max-width: 38rem; margin: 0 auto 2rem; }
+.buttons { display: flex; gap: .5rem; justify-content: center; flex-wrap: wrap; }
+.btn { display: inline-flex; align-items: center; padding: .6rem 1.1rem; border-radius: var(--radius); font-size: .9375rem;
+  font-weight: 500; color: var(--ink); background: var(--surface); border: 1px solid var(--line-strong); box-shadow: var(--shadow-sm); }
+.btn.primary { background: var(--primary); border-color: var(--primary); color: var(--on-primary); }
+.btn:hover { text-decoration: none; opacity: .88; }
+.version { margin-top: 1rem; font-size: .875rem; color: var(--muted); }
 
-.frame { border-radius: .75rem; overflow: hidden; box-shadow: var(--shadow); border: 1px solid var(--line); background: var(--card); }
-.frame .bar { height: 1.9rem; display: flex; align-items: center; gap: .4rem; padding-inline: .8rem; border-bottom: 1px solid var(--line); }
-.frame .bar i { width: .62rem; height: .62rem; border-radius: 50%; background: var(--line); }
-.hero .frame { margin-top: 3.25rem; }
+.frame { border-radius: var(--radius-lg); overflow: hidden; box-shadow: var(--shadow); border: 1px solid var(--line); background: var(--surface); }
+.frame .bar { height: 1.9rem; display: flex; align-items: center; gap: .4rem; padding-inline: .8rem; border-bottom: 1px solid var(--line); background: var(--subtle); }
+.frame .bar i { width: .6rem; height: .6rem; border-radius: 50%; background: var(--line-strong); }
+.hero .frame { margin-top: 3.5rem; }
 
 /* sections */
-section { padding-block: 4rem; }
-section.alt { background: var(--bg-alt); border-block: 1px solid var(--line); }
-h2 { font: 700 clamp(1.7rem, 4vw, 2.3rem)/1.15 var(--serif); margin: 0 0 .6rem; letter-spacing: -.01em; }
-.sub { color: var(--muted); margin: 0 0 2.5rem; max-width: 44rem; }
+section { padding-block: 4.5rem; }
+section.alt { background: var(--surface); border-block: 1px solid var(--line); }
+h2 { font-size: clamp(1.6rem, 4vw, 2.1rem); letter-spacing: -.025em; }
+h3 { font-size: 1rem; letter-spacing: -.01em; }
+.sub { color: var(--muted); margin: 0 0 2.5rem; max-width: 42rem; font-size: 1.0625rem; }
 
-.steps { display: grid; grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr)); gap: 1.25rem; counter-reset: step; }
-.step { background: var(--card); border: 1px solid var(--line); border-radius: .75rem; padding: 1.4rem; }
+.steps { display: grid; grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr)); gap: 1rem; counter-reset: step; }
+.step { background: var(--bg); border: 1px solid var(--line); border-radius: var(--radius-lg); padding: 1.4rem; }
 .step::before { counter-increment: step; content: counter(step); display: inline-grid; place-items: center;
-  width: 2rem; height: 2rem; border-radius: 50%; background: var(--accent); color: var(--accent-ink); font-weight: 700; margin-bottom: .7rem; }
-.step h3, .feature h3 { margin: 0 0 .35rem; font-size: 1.05rem; }
-.step p, .feature p { margin: 0; color: var(--muted); font-size: .96rem; }
+  width: 1.75rem; height: 1.75rem; border-radius: 50%; background: var(--primary); color: var(--on-primary);
+  font-size: .8125rem; font-weight: 600; margin-bottom: .8rem; }
+.step h3, .feature h3 { margin: 0 0 .3rem; }
+.step p, .feature p { margin: 0; color: var(--muted); font-size: .9375rem; }
 
-.features { display: grid; grid-template-columns: repeat(auto-fit, minmax(17rem, 1fr)); gap: 2rem 2.5rem; }
-.feature { padding-left: 1rem; border-left: 3px solid var(--accent); }
+.features { display: grid; grid-template-columns: repeat(auto-fit, minmax(17rem, 1fr)); gap: 0 2.5rem; border-top: 1px solid var(--line); }
+.feature { padding-block: 1.25rem; border-bottom: 1px solid var(--line); }
 
 /* showcase rows */
-.show { display: grid; grid-template-columns: 1.6fr 1fr; gap: 2.5rem; align-items: center; margin-bottom: 4rem; }
-.show:last-child { margin-bottom: 0; }
+.show { display: grid; grid-template-columns: 1.6fr 1fr; gap: 3rem; align-items: center; margin-bottom: 4.5rem; }
+.show:last-of-type { margin-bottom: 4rem; }
 .show.flip { grid-template-columns: 1fr 1.6fr; }
 .show.flip .frame { order: 2; }
-.show h3 { font: 700 1.5rem/1.2 var(--serif); margin: 0 0 .6rem; }
+.show h3 { font-size: 1.375rem; letter-spacing: -.02em; margin: 0 0 .6rem; }
 .show p { color: var(--muted); margin: 0 0 .8rem; }
 .show ul { color: var(--muted); padding-left: 1.2rem; margin: 0; }
-.phone { max-width: 17rem; margin-inline: auto; border-radius: 1.6rem; overflow: hidden; border: 6px solid var(--ink); box-shadow: var(--shadow); }
+.show li { margin-bottom: .3rem; }
+.phone { max-width: 17rem; margin-inline: auto; border-radius: 1.75rem; overflow: hidden; border: 6px solid var(--ink); box-shadow: var(--shadow); }
 @media (max-width: 50rem) {
   .show, .show.flip { grid-template-columns: 1fr; gap: 1.5rem; }
   .show.flip .frame { order: 0; }
 }
 
-.gallery { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 26rem), 1fr)); gap: 1.5rem; }
+.gallery { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 26rem), 1fr)); gap: 2rem 1.5rem; }
 .gallery figure { margin: 0; }
-.gallery figcaption { margin-top: .6rem; font-size: .92rem; color: var(--muted); }
+.gallery figcaption { margin-top: .7rem; font-size: .875rem; color: var(--muted); }
 .gallery a { display: block; }
 
 /* install */
-.tabs { display: flex; gap: .4rem; flex-wrap: wrap; margin-bottom: 1rem; }
-.tabs button { font: inherit; font-size: .95rem; padding: .45rem .95rem; border-radius: 2rem; border: 1px solid var(--line);
-  background: var(--card); color: var(--ink); cursor: pointer; }
-.tabs button[aria-selected="true"] { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+.tabs { display: inline-flex; flex-wrap: wrap; gap: 2px; padding: 3px; margin-bottom: 1.25rem; background: var(--subtle); border-radius: 9px; }
+.tabs button { font: inherit; font-size: .875rem; font-weight: 500; padding: .4rem .9rem; border: 0; border-radius: 6px;
+  background: transparent; color: var(--muted); cursor: pointer; }
+.tabs button[aria-selected="true"] { background: var(--surface); color: var(--ink); box-shadow: var(--shadow-sm); }
 .panel p { color: var(--muted); }
-pre { background: var(--code-bg); color: var(--code-ink); padding: 1.1rem 1.25rem; border-radius: .6rem; overflow-x: auto;
-  font: .9rem/1.6 var(--mono); margin: 0 0 1rem; }
-pre .c { color: #8d93a8; }
-code { font-family: var(--mono); font-size: .9em; }
-:not(pre) > code { background: var(--bg-alt); border: 1px solid var(--line); padding: .05rem .35rem; border-radius: .3rem; }
-.cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(20rem, 1fr)); gap: 2.5rem; }
+pre { background: var(--code-bg); color: var(--code-ink); padding: 1.1rem 1.25rem; border-radius: var(--radius); overflow-x: auto;
+  font: .875rem/1.65 var(--mono); margin: 0 0 1rem; border: 1px solid var(--line); }
+pre .c { color: var(--code-note); }
+code { font-family: var(--mono); font-size: .875em; }
+:not(pre) > code { background: var(--subtle); padding: .1rem .35rem; border-radius: 4px; color: var(--ink); }
+.cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(20rem, 1fr)); gap: 2.5rem; margin-top: 3rem; }
+.cols p, .cols li { color: var(--muted); }
+.cols ul { padding-left: 1.2rem; }
+.cols li { margin-bottom: .4rem; }
 .table-wrap { overflow-x: auto; }
-table { border-collapse: collapse; width: 100%; font-size: .93rem; }
-th, td { text-align: left; padding: .5rem .7rem; border-bottom: 1px solid var(--line); vertical-align: top; }
-th { color: var(--muted); font-weight: 600; }
+table { border-collapse: collapse; width: 100%; font-size: .875rem; }
+th, td { text-align: left; padding: .55rem .7rem; border-bottom: 1px solid var(--line); vertical-align: top; }
+th { color: var(--muted); font-weight: 500; font-size: .75rem; letter-spacing: .06em; text-transform: uppercase; }
+.small { font-size: .875rem; }
 
-.note { background: var(--card); border: 1px solid var(--line); border-left: 4px solid var(--accent); border-radius: .5rem; padding: 1rem 1.25rem; color: var(--muted); }
-.note strong { color: var(--ink); }
+.note { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-lg); padding: 1rem 1.25rem; color: var(--muted); }
+.note + .note { margin-top: 1rem; }
 
-footer { padding-block: 2.5rem; color: var(--muted); font-size: .9rem; border-top: 1px solid var(--line); }
+footer { padding-block: 2.5rem; color: var(--muted); font-size: .875rem; border-top: 1px solid var(--line); }
 footer .wrap { display: flex; flex-wrap: wrap; gap: .5rem 1.5rem; justify-content: space-between; }
+footer a { color: var(--muted); }
+footer a:hover { color: var(--ink); }
 </style>
 </head>
 <body>
@@ -155,6 +168,7 @@ footer .wrap { display: flex; flex-wrap: wrap; gap: .5rem 1.5rem; justify-conten
 <main>
 <section class="hero">
   <div class="wrap">
+    <p class="eyebrow">Self-hosted · Open source</p>
     <h1>Your web-novel archives, as a library</h1>
     <p class="lede">Shelf is a self-hosted reader for web novels you've saved. Point it at a folder of
       <a href="https://specs.webrecorder.net/wacz/latest/">WACZ</a> web archives or EPUBs and it finds the
@@ -164,12 +178,12 @@ footer .wrap { display: flex; flex-wrap: wrap; gap: .5rem 1.5rem; justify-conten
       <a class="btn primary" href="#install">Get started</a>
       <a class="btn" href="https://github.com/mshamory/Shelf">View on GitHub</a>
     </div>
-    <p class="version"><a href="https://github.com/mshamory/Shelf/releases/latest">Latest release</a> · Docker image for amd64 and arm64</p>
+    <p class="version"><a href="https://github.com/mshamory/Shelf/releases/latest">Latest release</a> · Docker image for amd64 and arm64 · Windows installer</p>
     <div class="frame">
       <div class="bar"><i></i><i></i><i></i></div>
       <picture>
         <source srcset="screenshots/library-dark.webp" media="(prefers-color-scheme: dark)">
-        <img src="screenshots/library.webp" width="1280" height="800" alt="Shelf's library: six novels shown as covers, with Continue links on the ones being read">
+        <img src="screenshots/library.webp" width="1280" height="800" alt="Shelf's library: a Continue reading row above six novels shown as covers, with progress on the ones being read">
       </picture>
     </div>
   </div>
@@ -193,14 +207,14 @@ footer .wrap { display: flex; flex-wrap: wrap; gap: .5rem 1.5rem; justify-conten
     <p class="sub">Built for the messy reality of web novels: chapters spread across sites, renamed posts, missing pages, and text that sites try to hide.</p>
     <div class="features">
       <div class="feature"><h3>Finds the chapters</h3><p>Pulls the story out of each page, dropping menus, share buttons and comments, and orders chapters by number, from “Ch. 7.5” to “第12章”. It even finds chapters a site loaded with JavaScript.</p></div>
-      <div class="feature"><h3>Shows what's missing</h3><p>Lists gaps in the numbering and why each chapter is missing: never saved, locked, or only a preview. When a chapter was saved twice, you pick which copy to read.</p></div>
+      <div class="feature"><h3>Shows what's missing</h3><p>Lists gaps in the numbering and why each chapter is missing: never saved, locked, or only a preview. When a chapter was saved twice, you pick which copy to read; pages that aren't chapters can be hidden, renumbered or deleted.</p></div>
       <div class="feature"><h3>NovelUpdates details</h3><p>Fills in the cover, description, authors, genres, tags, rating and status from a saved NovelUpdates page, sent by the extension or uploaded.</p></div>
       <div class="feature"><h3>A comfortable reader</h3><p>Light, dark and sepia themes; your choice of font, size, spacing and width; arrow keys, or taps at the screen's edges on a phone, to turn pages; your place saved in every novel; chapters read aloud with your browser's voices; and any word's meaning a tap away.</p></div>
       <div class="feature"><h3>Install it as an app</h3><p>Add Shelf to your phone's home screen to read full screen. The next chapter loads ahead, and the novels you save stay readable offline, all their chapters or the next ones from your place.</p></div>
       <div class="feature"><h3>Machine translation</h3><p>Optionally read raw chapters translated by your own LibreTranslate server, or by DeepL, Google or Microsoft with your API key. Each chapter is translated once and kept.</p></div>
-      <div class="feature"><h3>Glossary</h3><p>Describe a novel's characters, places and terms once, and see the description wherever they appear. Terms can have other names and regular expressions.</p></div>
+      <div class="feature"><h3>Glossary</h3><p>Describe a novel's characters, places and terms once, and see the description wherever they appear. Add a name, or another name for a term, by selecting it in the chapter; terms can also match regular expressions.</p></div>
       <div class="feature"><h3>Chapter editor</h3><p>Fix typos or cut a translator's note in place. Every earlier version stays in the chapter's history, ready to restore.</p></div>
-      <div class="feature"><h3>Shelf Capture extension</h3><p>Sends the page you're reading to Shelf exactly as your browser shows it. When Shelf is sure which novel a chapter belongs to, Alt+Shift+D sends it without asking.</p></div>
+      <div class="feature"><h3>Shelf Capture extension</h3><p>Sends the page you're reading to Shelf exactly as your browser shows it, from Chrome, Edge, Brave or Firefox, and from Firefox on your phone. When Shelf is sure which novel a chapter belongs to, one shortcut or tap sends it.</p></div>
       <div class="feature"><h3>EPUB export &amp; OPDS</h3><p>Download any novel as an EPUB with its cover, contents and glossary, or browse your library from an e-reader app through Shelf's OPDS catalog.</p></div>
       <div class="feature"><h3>Reading lists &amp; new chapters</h3><p>Sort novels into Reading, Plan to read, On hold, Finished and Dropped. When an updated archive brings new chapters, the cover says how many.</p></div>
       <div class="feature"><h3>Search &amp; trim</h3><p>Search the text of every chapter you've saved, and set trim rules that remove a site's repeated notices or ads, for one novel or all of them.</p></div>
@@ -220,7 +234,8 @@ footer .wrap { display: flex; flex-wrap: wrap; gap: .5rem 1.5rem; justify-conten
         <h3>Reading, with a glossary</h3>
         <p>Glossary terms are underlined in the text. Hover, tap or Tab to one to see what it is.</p>
         <ul>
-          <li>Select a name in the text to add it to the glossary.</li>
+          <li>Select a name in the text to add it to the glossary, or as another name of a term already there.</li>
+          <li>Edit a term from its pop-up without leaving the chapter.</li>
           <li>Mark every mention, only the first in each chapter, or none.</li>
         </ul>
       </div>
@@ -240,6 +255,7 @@ footer .wrap { display: flex; flex-wrap: wrap; gap: .5rem 1.5rem; justify-conten
       <div>
         <h3>On your phone, too</h3>
         <p>Shelf is a web app, so any device on your network can use it with nothing to install. Your place is saved on the server, so you can start a chapter on your computer and finish it on your phone.</p>
+        <p>Reading on the site itself? Shelf Capture for Firefox on Android sends the chapter on your screen to Shelf in two taps.</p>
       </div>
     </div>
 
@@ -264,6 +280,7 @@ footer .wrap { display: flex; flex-wrap: wrap; gap: .5rem 1.5rem; justify-conten
     <div class="tabs" role="tablist">
       <button role="tab" aria-selected="true" aria-controls="p-compose" id="t-compose">Docker Compose</button>
       <button role="tab" aria-selected="false" aria-controls="p-run" id="t-run">docker run</button>
+      <button role="tab" aria-selected="false" aria-controls="p-windows" id="t-windows">Windows</button>
       <button role="tab" aria-selected="false" aria-controls="p-source" id="t-source">From source</button>
     </div>
 
@@ -291,6 +308,11 @@ docker run -d --name shelf -p 8000:8000 \
       <p>The container runs as user ID 1000, so the two folders need to be writable by that user.</p>
     </div>
 
+    <div class="panel" role="tabpanel" id="p-windows" aria-labelledby="t-windows" hidden>
+      <p>Download <code>Shelf-Setup-….exe</code> from the <a href="https://github.com/mshamory/Shelf/releases/latest">latest release</a> (from the first release after 0.3.0) and run it. It needs 64-bit Windows 10 or 11, and no administrator password, Python or Docker.</p>
+      <p>Shelf opens in your browser, and its icon stays next to the clock. Its menu opens the library folder, starts Shelf when you sign in, and lets your phone connect with a password it makes up. The installer isn't signed, so Windows asks first: choose <em>More info</em>, then <em>Run anyway</em>.</p>
+    </div>
+
     <div class="panel" role="tabpanel" id="p-source" aria-labelledby="t-source" hidden>
 <pre>git clone https://github.com/mshamory/Shelf.git
 cd Shelf
@@ -299,13 +321,13 @@ uv run shelf     <span class="c"># http://localhost:8000, uses ./library and ./d
       <p>Needs Python 3.12 and <a href="https://docs.astral.sh/uv/">uv</a>. Each <a href="https://github.com/mshamory/Shelf/releases">release</a> also has a wheel you can install with <code>pip install shelf-*.whl</code>.</p>
     </div>
 
-    <div class="cols" style="margin-top:2.5rem">
+    <div class="cols">
       <div>
         <h3>Image tags</h3>
         <div class="table-wrap"><table>
           <tr><th>Tag</th><th>What it is</th></tr>
           <tr><td><code>latest</code></td><td>The newest release</td></tr>
-          <tr><td><code>0.2</code>, <code>0.2.0</code></td><td>A specific release</td></tr>
+          <tr><td><code>0.3</code>, <code>0.3.0</code></td><td>A specific release</td></tr>
           <tr><td><code>edge</code></td><td>The newest commit on <code>master</code></td></tr>
         </table></div>
       </div>
@@ -326,25 +348,27 @@ uv run shelf     <span class="c"># http://localhost:8000, uses ./library and ./d
           <tr><td><code>SHELF_PASSWORD</code></td><td>none</td></tr>
           <tr><td><code>SHELF_AUTH_HEADER</code></td><td>none</td></tr>
           <tr><td><code>SHELF_TRUSTED_PROXIES</code></td><td><code>127.0.0.1,::1</code></td></tr>
+          <tr><td><code>SHELF_ALLOWED_HOSTS</code></td><td>none</td></tr>
         </table></div>
-        <p style="color:var(--muted);font-size:.93rem">More in the <a href="https://github.com/mshamory/Shelf#running-with-docker">README</a>.</p>
+        <p class="small">More in the <a href="https://github.com/mshamory/Shelf#running-with-docker">README</a>.</p>
       </div>
     </div>
 
-    <div class="cols" style="margin-top:2.5rem">
+    <div class="cols">
       <div>
         <h3>The browser extension</h3>
-        <p style="color:var(--muted)">Shelf Capture comes with Shelf. Use the <strong>Browser extension</strong> link at the bottom of any Shelf page to download it, then unzip it.</p>
-        <ul style="color:var(--muted)">
-          <li><strong>Chrome, Edge, Brave:</strong> open <code>chrome://extensions</code>, turn on Developer mode, choose <em>Load unpacked</em> and pick the folder.</li>
-          <li><strong>Firefox:</strong> open <code>about:debugging</code> → <em>This Firefox</em> → <em>Load Temporary Add-on…</em> and pick <code>manifest.json</code>.</li>
+        <p>Shelf Capture comes with Shelf, and each <a href="https://github.com/mshamory/Shelf/releases/latest">release</a> has it signed for Firefox.</p>
+        <ul>
+          <li><strong>Firefox:</strong> open <code>shelf-capture-….xpi</code> from a release in Firefox.</li>
+          <li><strong>Firefox for Android:</strong> download <code>shelf-capture-android-….xpi</code> on the phone, then in Firefox tap the logo in <em>Settings</em> → <em>About Firefox</em> five times and choose <em>Install add-on from file</em> in <em>Settings</em>.</li>
+          <li><strong>Chrome, Edge, Brave:</strong> download it from the <strong>Browser extension</strong> link at the bottom of any Shelf page and unzip it. Open <code>chrome://extensions</code>, turn on Developer mode, choose <em>Load unpacked</em> and pick the folder.</li>
         </ul>
-        <p style="color:var(--muted)">Then set Shelf's address in the extension's <em>Settings</em>.</p>
+        <p>Then set Shelf's address in the extension's <em>Settings</em>.</p>
       </div>
       <div>
         <h3>Before you expose it</h3>
         <div class="note"><strong>Turn on sign-in.</strong> Shelf is open by default. Set <code>SHELF_PASSWORD</code> to require a password, or let a login proxy such as Authelia sign you in with <code>SHELF_AUTH_HEADER</code>.</div>
-        <div class="note" style="margin-top:1rem"><strong>Shelf respects what sites protect.</strong> It doesn't get around bot protection or decrypt protected chapters, and it won't open EPUBs with DRM. It works with what you've saved.</div>
+        <div class="note"><strong>Shelf respects what sites protect.</strong> It doesn't get around bot protection or decrypt protected chapters, and it won't open EPUBs with DRM. It works with what you've saved.</div>
       </div>
     </div>
   </div>

@@ -9,7 +9,8 @@ const DEFAULT_SERVER = "http://localhost:8000";
 const ALL_SITES = { origins: ["<all_urls>"] };
 
 async function connection() {
-  return shelfApi.storage.local.get({ server: DEFAULT_SERVER, password: "", badge: false });
+  return shelfApi.storage.local.get({ server: DEFAULT_SERVER, password: "", badge: false,
+    autoSend: false });
 }
 
 function authHeaders(password) {
@@ -44,7 +45,8 @@ async function shelfCall({ server, password }, path, body) {
 // /api/captures/compare or /api/captures lists them).
 function badgeFor(chapters) {
   if (!chapters || !chapters.length) return null;
-  const names = chapters.map((c) => `“${c.title}” in ${c.novel.title}`).join(", ");
+  const names = chapters.map((c) => `“${c.title}” in ${c.novel.title}` +
+    (c.hidden ? " (hidden there; sending the page shows it again)" : "")).join(", ");
   const changed = chapters.filter((c) => c.same === false);
   if (changed.length) {
     const c = changed[0];

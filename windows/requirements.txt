@@ -1,0 +1,6 @@
+# What the Windows app needs besides Shelf's own dependencies (uv.lock). Kept out of
+# pyproject.toml so the container image's lock file doesn't change with them.
+pillow==13.0.0
+pyinstaller==6.22.3
+pyinstaller-hooks-contrib==2026.11
+pystray==0.19.5
