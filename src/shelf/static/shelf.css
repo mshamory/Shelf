@@ -251,6 +251,13 @@ nav[aria-label=breadcrumb] li:last-child { color: var(--ink); }
 .site-foot a, .site-foot .link-button { color: var(--muted); }
 .site-foot a:hover, .site-foot .link-button:hover { color: var(--ink); }
 .site-foot .container { display: flex; flex-wrap: wrap; gap: .25rem 1.25rem; }
+/* On a computer it stays at the bottom of the window, so the extensions are always a click
+   away (sticky, not fixed: it never covers the end of the page). On a phone the tab bar
+   takes the bottom, and the footer ends the page. */
+@media (min-width: 641px) {
+  .site-foot { position: sticky; bottom: 0; z-index: 20; padding: .75rem 0;
+    background: color-mix(in srgb, var(--bg) 92%, transparent); backdrop-filter: saturate(1.4) blur(10px); }
+}
 
 /* On a phone the bar keeps the brand and a tab bar at the bottom takes the links. */
 .tab-bar { display: none; }

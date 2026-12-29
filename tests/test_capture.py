@@ -463,6 +463,34 @@ def test_phone_versions_of_a_site_are_the_same_site(client):  # noqa: F811
     assert novel["id"] == nid and novel["chapters"] == 1
 
 
+def test_signed_addons_when_the_build_has_them(client, tmp_path, monkeypatch):  # noqa: F811
+    from shelf import extensions
+
+    monkeypatch.setattr(extensions, "ADDONS", tmp_path)
+    # A build without them (from a checkout): the zips only.
+    page = client.get("/").text
+    assert 'href="/extension-android.zip"' in page and "/extension.xpi" not in page
+    assert client.get("/extension.xpi").status_code == 404
+
+    # A release's: the add-ons signed for this version. Another version's isn't offered.
+    version = extensions.manifest("desktop")["version"]
+    (tmp_path / f"shelf-capture-{version}.xpi").write_bytes(b"signed desktop")
+    (tmp_path / "shelf-capture-android-0.0.1.xpi").write_bytes(b"signed, older")
+    page = client.get("/").text
+    assert 'href="/extension.xpi"' in page and 'href="/extension-android.zip"' in page
+    r = client.get("/extension.xpi")
+    assert r.content == b"signed desktop"
+    assert r.headers["content-type"] == "application/x-xpinstall"
+    assert f'filename="shelf-capture-{version}.xpi"' in r.headers["content-disposition"]
+    assert client.get("/extension-android.xpi").status_code == 404
+
+    android = extensions.manifest("android")["version"]
+    (tmp_path / f"shelf-capture-android-{android}.xpi").write_bytes(b"signed android")
+    page = client.get("/").text
+    assert 'href="/extension-android.xpi"' in page and "/extension-android.zip" not in page
+    assert client.get("/extension-android.xpi").content == b"signed android"
+
+
 def test_android_folder_is_a_whole_extension():
     """`web-ext run` in extension-android/ must find every file the pages load (the shared
     ones are links to extension/)."""

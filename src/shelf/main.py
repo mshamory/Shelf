@@ -146,6 +146,15 @@ def epub_file(novel: Novel, url: str) -> str:
 
 templates.env.globals["epub_file"] = epub_file
 
+
+def signed_addon(kind: str) -> bool:
+    from . import extensions
+
+    return extensions.signed(kind) is not None
+
+
+templates.env.globals["signed_addon"] = signed_addon
+
 SessionDep = Annotated[Session, Depends(get_session)]
 
 
@@ -1882,6 +1891,28 @@ def extension_zip():
 def extension_android_zip():
     """The extension for Firefox on Android (see extensions.py)."""
     return _extension_response("android")
+
+
+@app.get("/extension.xpi")
+def extension_xpi():
+    """The extension signed for Firefox, in builds that have it (a release's)."""
+    return _signed_response("desktop")
+
+
+@app.get("/extension-android.xpi")
+def extension_android_xpi():
+    return _signed_response("android")
+
+
+def _signed_response(kind: str):
+    from fastapi.responses import FileResponse
+
+    from . import extensions
+
+    path = extensions.signed(kind)
+    if path is None:
+        raise HTTPException(404, "This build of Shelf doesn't have the signed add-on")
+    return FileResponse(path, media_type="application/x-xpinstall", filename=path.name)
 
 
 def _extension_response(kind: str):

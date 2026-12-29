@@ -1,0 +1,58 @@
+name: Signed add-ons
+
+# Signs the browser extensions for Firefox, for release.yml: each add-on is signed by
+# addons.mozilla.org (unlisted: only for you, not listed there) when its manifest version is
+# new; a version signed before is downloaded again. The .xpi files are uploaded as the
+# signed-addons artifact, for the release, the Windows installer and the container image.
+on:
+  workflow_call:
+    outputs:
+      signed:
+        description: "true when the signed-addons artifact has both add-ons"
+        value: ${{ jobs.sign.outputs.signed }}
+
+permissions:
+  contents: read
+
+jobs:
+  sign:
+    runs-on: ubuntu-latest
+    outputs:
+      signed: ${{ steps.sign.outputs.signed }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: Sign the browser extensions for Firefox
+        id: sign
+        env:
+          WEB_EXT_API_KEY: ${{ secrets.MOZ_JWT_ISSUER }}
+          WEB_EXT_API_SECRET: ${{ secrets.MOZ_JWT_SECRET }}
+        run: |
+          if [ -z "$WEB_EXT_API_KEY" ] || [ -z "$WEB_EXT_API_SECRET" ]; then
+            echo "::warning::No MOZ_JWT_ISSUER and MOZ_JWT_SECRET secrets: the add-ons aren't signed"
+            exit 0
+          fi
+          export PYTHONPATH=src
+          for kind in desktop android; do
+            read -r name guid version < <(python3 -m shelf.extensions info "$kind")
+            src="build/$kind"
+            mkdir -p "$src" "build/signed-$kind"
+            python3 -m shelf.extensions "$kind" "build/$kind.zip"
+            unzip -q "build/$kind.zip" -d "$src"
+            xpi="src/shelf/addons/$name-$version.xpi"
+            status=0
+            python3 .github/scripts/amo_signed.py "$guid" "$version" "$xpi" || status=$?
+            if [ $status = 2 ]; then
+              npx --yes web-ext@10 sign --channel unlisted --source-dir "$src" \
+                --artifacts-dir "build/signed-$kind" --approval-timeout 1800000
+              mv "build/signed-$kind"/*.xpi "$xpi"
+            elif [ $status != 0 ]; then
+              exit $status
+            fi
+          done
+          echo "signed=true" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@v7
+        if: steps.sign.outputs.signed == 'true'
+        with:
+          name: signed-addons
+          path: src/shelf/addons/*.xpi
+          if-no-files-found: error
