@@ -291,6 +291,37 @@ def test_dated_blog_posts_match_by_post_name():
     assert match_score("https://ex.com/novel/a/chapter-3", ["https://ex.com/novel/a/c-2"]) == 3
 
 
+def test_posts_at_the_top_of_a_site_match_by_post_name():
+    """Every series posted at the site's top level (/series-volume-1-chapter-3-name/): the
+    post name up to its number tells the series, not the (shared) folder."""
+    from types import SimpleNamespace
+
+    from shelf.capture import identify_novel, match_score
+
+    witch = ["https://kat.example/millennium-witch-volume-3-chapter-307-is-anyone-there/"]
+    game = ["https://kat.example/abstract-instance-game-volume-1-chapter-244-too-miserable/"]
+    page = "https://kat.example/abstract-instance-game-volume-1-chapter-245-next/"
+    assert (match_score(page, game), match_score(page, witch)) == (2, 1)
+    a = SimpleNamespace(title="Is the Instance You Made Actually Meant for Players?",
+                        alt_names=[])
+    b = SimpleNamespace(title="Millennium Witch", alt_names=[])
+    assert identify_novel(page, "", [(a, 2), (b, 1)]) is a
+    assert identify_novel("https://kat.example/other-chapter-1/", "", [(a, 1), (b, 1)]) is None
+
+
+def test_chapter_name_after_the_number_is_kept():
+    """"Series – Volume 1, Chapter 235 – Execution – Site": the name is a part of its own,
+    kept when the page's heading has it; a series name after the number isn't."""
+    from shelf.capture import clean_title
+
+    url = "https://katreadingcafe.com/abstract-instance-game-volume-1-chapter-235-execution/"
+    raw = "Abstract Instance Game – Volume 1, Chapter 235 – Execution – Kat Reading Cafe"
+    head = "<h1>Abstract Instance Game – Volume 1, Chapter 235 – Execution</h1>"
+    assert clean_title(raw, url, head, "Is the Instance") == "Volume 1, Chapter 235 – Execution"
+    assert clean_title("Chapter 14 - Other Name | Example Reads", "https://ex.com/14",
+                       "<h1>Chapter 14</h1>", "Night Train") == "Chapter 14"
+
+
 def test_page_without_title_uses_its_heading_and_article(client):  # noqa: F811
     """A Next.js reader with no <title>: a "Chapter 9 · Volume 1" label, the chapter's name
     in <h1>, promo boxes around the one <article> that holds the text."""

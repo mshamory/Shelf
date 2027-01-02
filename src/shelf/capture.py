@@ -10,7 +10,7 @@ import gzip
 import hashlib
 import re
 from dataclasses import dataclass
-from urllib.parse import urlsplit, urlunsplit
+from urllib.parse import unquote, urlsplit, urlunsplit
 
 from selectolax.lexbor import LexborHTMLParser as HTMLParser
 from sqlmodel import Session, select
@@ -74,17 +74,41 @@ def _site_words(url: str, html: str) -> set[str]:
 def clean_title(raw: str, url: str, html: str, series: str) -> str:
     """"Series - Chapter 3: X | Site" -> "Chapter 3: X"."""
     title = _strip_series_prefix(re.sub(r"\s+", " ", raw).strip(), series)
-    parts = [p.strip() for p in TITLE_SPLIT_RE.split(title) if p.strip()]
     site = _site_words(url, html)
-    squashed = {re.sub(r"\W", "", w) for w in site}
-    parts = [p for p in parts
-             if p.casefold() not in site and re.sub(r"\W", "", p.casefold()) not in squashed
-             and p.casefold() != series.casefold()]
-    numbered = [p for p in parts if chapter_number(p) is not None]
+    squashed = {_squash(w) for w in site}
+
+    def kept(p: str) -> bool:
+        return (p.casefold() not in site and _squash(p) not in squashed
+                and p.casefold() != series.casefold())
+
+    # Each part with where it ends in `title`, so runs of parts can be cut out whole.
+    cuts = [0, *(i for m in TITLE_SPLIT_RE.finditer(title) for i in m.span()), len(title)]
+    spans = [(title[a:b].strip(), a, b) for a, b in zip(cuts[::2], cuts[1::2], strict=True)]
+    spans = [s for s in spans if s[0]]
+    parts = [p for p, _, _ in spans if kept(p)]
+    numbered = [i for i, (p, _, _) in enumerate(spans)
+                if kept(p) and chapter_number(p) is not None]
     if numbered:
         # "Chapter 3 | Chapter 3: X" -> the fuller one
-        return max(numbered, key=len)
+        i = max(numbered, key=lambda i: len(spans[i][0]))
+        # "Series – Volume 1, Chapter 3 – Name – Site": the chapter's name is a part of its
+        # own. Keep it when the page's heading has it right after the number (so a series
+        # or site name after the number isn't taken for it).
+        after = 0
+        while i + after + 1 < len(spans) and kept(spans[i + after + 1][0]):
+            after += 1
+        if after:
+            heads = [_squash(h.text()) for h in HTMLParser(html).css("h1")]
+            for j in range(i + after, i, -1):
+                run = title[spans[i][1]:spans[j][2]].strip()
+                if any(_squash(run) in h for h in heads):
+                    return run
+        return spans[i][0]
     return " - ".join(parts) or title
+
+
+def _squash(text: str) -> str:
+    return re.sub(r"[\W_]", "", text.casefold())
 
 
 def extract_page(url: str, html: str, series: str) -> ExtractedChapter:
@@ -342,8 +366,13 @@ def match_score(page_url: str, chapter_urls: list[str]) -> int:
         if _dated(page_parts) and _dated(parts):
             # Blogs file every post under its date (/2026/09/07/…): the date says nothing
             # about the series, the post name ("safe-city-ch-134") does.
-            same = _slug_stem(page_parts) and _slug_stem(page_parts) == _slug_stem(parts)
+            same = _slug_lead(page_parts) and _slug_lead(page_parts) == _slug_lead(parts)
             shared = len(page_parts) if same else 1
+        elif len(page_parts) == 1 and len(parts) == 1:
+            # Every post at the top of the site (/series-volume-1-chapter-3-name/): the post
+            # name up to its first number names the series.
+            same = _slug_lead(page_parts) and _slug_lead(page_parts) == _slug_lead(parts)
+            shared = 2 if same else 1
         best = max(best, shared)
     return best
 
@@ -353,9 +382,11 @@ def _dated(parts: list[str]) -> bool:
     return len(parts) >= 2 and all(p.isdigit() for p in parts[:-1])
 
 
-def _slug_stem(parts: list[str]) -> str:
-    """A post name without its numbers: "safe-city-ch-134" -> "safe-city-ch"."""
-    return re.sub(r"[\W_]*\d+[\W_]*", "-", parts[-1].casefold()).strip("-") if parts else ""
+def _slug_lead(parts: list[str]) -> str:
+    """A post name up to its first number: "safe-city-ch-134-the-end" -> "safe-city-ch"."""
+    if not parts:
+        return ""
+    return re.split(r"\d", unquote(parts[-1]).casefold(), maxsplit=1)[0].strip("-_ ")
 
 
 def _words(text: str) -> str:
@@ -380,7 +411,8 @@ def identify_novel(url: str, page_title: str, scored: list[tuple[Novel, int]]) -
     in_url = _words(urlsplit(url).path)
     best: list[tuple[tuple[bool, bool], Novel]] = []
     for novel, score in scored:
-        by_folder = score > 0 and score >= len(parts)
+        # A page at the top of the site needs the same post name lead (see match_score).
+        by_folder = score > 0 and score >= max(len(parts), 2)
         by_name = any(n in in_title or n in in_url for n in _names(novel))
         if by_folder or by_name:
             best.append(((by_folder and by_name, by_folder), novel))
