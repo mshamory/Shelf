@@ -71,8 +71,9 @@ def _site_words(url: str, html: str) -> set[str]:
     return {w for w in words if w}
 
 
-def clean_title(raw: str, url: str, html: str, series: str) -> str:
-    """"Series - Chapter 3: X | Site" -> "Chapter 3: X"."""
+def clean_title(raw: str, url: str, html: str, series: str, name_part: bool = True) -> str:
+    """"Series - Chapter 3: X | Site" -> "Chapter 3: X". With `name_part`, a name in a part
+    of its own after the number is kept (see below)."""
     title = _strip_series_prefix(re.sub(r"\s+", " ", raw).strip(), series)
     site = _site_words(url, html)
     squashed = {_squash(w) for w in site}
@@ -97,7 +98,7 @@ def clean_title(raw: str, url: str, html: str, series: str) -> str:
         after = 0
         while i + after + 1 < len(spans) and kept(spans[i + after + 1][0]):
             after += 1
-        if after:
+        if after and name_part:
             heads = [_squash(h.text()) for h in HTMLParser(html).css("h1")]
             for j in range(i + after, i, -1):
                 run = title[spans[i][1]:spans[j][2]].strip()
@@ -113,7 +114,7 @@ def _squash(text: str) -> str:
 
 def extract_page(url: str, html: str, series: str) -> ExtractedChapter:
     """The chapter in a page sent from the browser."""
-    own_title = page_title(html)
+    own_title = _live_title(html) or page_title(html)
     if is_error_page(own_title, 200):
         raise CaptureError(f"This looks like an error or bot-check page ({own_title!r})")
     content = extract_content(remove_hidden(html), url)
@@ -130,6 +131,10 @@ def extract_page(url: str, html: str, series: str) -> ExtractedChapter:
         title = heading
     elif not title or BARE_TITLE_RE.fullmatch(title) or chapter_number(title) is None:
         title, content = _promote_heading(title if chapter_number(title) else "", content)
+    elif BARE_TITLE_RE.fullmatch(clean_title(own_title, url, html, series, name_part=False)):
+        # The name came from its own part of the title: drop the heading that repeats it,
+        # as _promote_heading would have.
+        content = _drop_repeated_title(title, content)
     chapter = ExtractedChapter(url=normalize_url(url), title=title or own_title or url,
                                html=content, text_length=text_length(content), ts="")
     classify(chapter, url_path_text(url))
@@ -140,6 +145,27 @@ def extract_page(url: str, html: str, series: str) -> ExtractedChapter:
         n = chapter.number
         chapter.title = f"Chapter {int(n) if n == int(n) else n}: {heading}"
     return chapter
+
+
+_FIRST_BLOCK_RE = re.compile(r"\s*<(h[1-6]|p)>(.*?)</\1>", re.S)
+
+
+def _drop_repeated_title(title: str, content: str) -> str:
+    """The text's first line when it's only the title again ("<h1>Volume 1,Chapter 3: X</h1>"
+    under "Volume 1, Chapter 3 – X"), as _promote_heading drops the heading it takes."""
+    m = _FIRST_BLOCK_RE.match(content)
+    if m and _squash(title) and _squash(re.sub(r"<[^>]+>", "", m.group(2))) == _squash(title):
+        return content[m.end():].lstrip()
+    return content
+
+
+def _live_title(html: str) -> str:
+    """The tab's title, when it names a chapter. A site that moves between chapters without
+    loading a page (fenrirealm.com) updates <title> but can leave og:title, which
+    page_title prefers, at the chapter first opened."""
+    node = HTMLParser(html).css_first("head title")
+    text = re.sub(r"\s+", " ", node.text()).strip() if node else ""
+    return text if chapter_number(text) is not None else ""
 
 
 def _main_heading(html: str, series: str) -> str:

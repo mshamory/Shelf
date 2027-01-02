@@ -322,6 +322,28 @@ def test_chapter_name_after_the_number_is_kept():
                        "<h1>Chapter 14</h1>", "Night Train") == "Chapter 14"
 
 
+def test_reader_that_moves_between_chapters_without_loading(client):  # noqa: F811
+    """fenrirealm.com: <title> follows the chapter read, og:title stays at the one first
+    opened; the chapter's name is its first line after a "12 min read" header, and a
+    "Finished this chapter? Try these next." box follows the text."""
+    nid = client.post("/api/novels", json={"title": "Night Train"}).json()["novel"]["id"]
+    body = "".join(f"<p>Line {i} of the night train rolling on and on and on.</p>"
+                   for i in range(40))
+    html = ("<html><head><title>\n\t\tNight Train - Chapter 12\n\t\t - Fenrir Realm\n\t"
+            "</title><meta property=\"og:title\" content=\"Night Train Chapter 10\">"
+            "<meta property=\"og:site_name\" content=\"Fenrir Realm\"></head><body><main>"
+            "<div><h2>Chapter 12</h2><p>12 min read · 1 Jan 2027</p></div><div>"
+            "<p>Chapter 12: The Last Stop</p>" + body + "</div><div><p>Finished this chapter? "
+            "Try these next.</p><h3>Morning Bus</h3><p>by someone</p><p>Fantasy · 130 "
+            "chapters</p></div></main></body></html>")
+    r = client.post(f"/api/novels/{nid}/chapters",
+                    json={"url": "https://fenrirealm.example/series/night-train/12",
+                          "html": html}).json()
+    assert (r["chapter"]["title"], r["chapter"]["number"]) == ("Chapter 12: The Last Stop", 12)
+    text = client.get(f"/chapter/{r['chapter']['id']}").text
+    assert "Line 39" in text and "Try these next" not in text and "min read" not in text
+
+
 def test_page_without_title_uses_its_heading_and_article(client):  # noqa: F811
     """A Next.js reader with no <title>: a "Chapter 9 · Volume 1" label, the chapter's name
     in <h1>, promo boxes around the one <article> that holds the text."""

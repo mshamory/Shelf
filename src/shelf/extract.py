@@ -243,7 +243,8 @@ def _extract(html: str, url: str | None = None) -> str | None:
 WIDGET_MARKER_RE = re.compile(
     r"^\s*(?:meet|about) the (?:author|translator|editor)s?\b"
     r"|^\s*(?:support|follow) (?:me|us|the (?:author|translator|team))\b"
-    r"|^\s*(?:buy me a coffee|become a patron|donate)\b",
+    r"|^\s*(?:buy me a coffee|become a patron|donate)\b"
+    r"|^\s*finished this chapter\?",  # "… Try these next." and other series
     re.I,
 )
 WIDGET_MAX_CHARS = 600  # a widget is short; anything longer after the marker is content
